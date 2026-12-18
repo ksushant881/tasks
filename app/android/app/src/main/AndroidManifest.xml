@@ -55,11 +55,11 @@
         </receiver>
         <activity
             android:name=".widget.QuickAddActivity"
-            android:exported="true"
+            android:exported="false"
             android:theme="@style/Theme.Tasks.Translucent" />
         <activity
             android:name=".widget.WeightEntryActivity"
-            android:exported="true"
+            android:exported="false"
             android:theme="@style/Theme.Tasks.Translucent" />
         <receiver
             android:name=".widget.TasksWidgetReceiver"
@@ -75,7 +75,7 @@
         </receiver>
         <receiver
             android:name="es.antonborri.home_widget.HomeWidgetBackgroundReceiver"
-            android:exported="true">
+            android:exported="false">
             <intent-filter>
                 <action android:name="es.antonborri.home_widget.action.BACKGROUND" />
             </intent-filter>

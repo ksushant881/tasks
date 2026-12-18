@@ -2,15 +2,21 @@ package dev.selfhostit.tasks.widget
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -214,22 +220,13 @@ class TasksWidget : GlanceAppWidget() {
             verticalAlignment = Alignment.CenterVertically,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
-                modifier = GlanceModifier
-                    .size(56.dp)
-                    .background(GlanceTheme.colors.primaryContainer)
-                    .cornerRadius(28.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "${state.habitsDone}/${state.habitsTotal}",
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onPrimaryContainer,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                )
-            }
+            ProgressRing(
+                context = context,
+                done = state.habitsDone,
+                total = state.habitsTotal,
+                sizeDp = 56,
+                fontSizeSp = 15,
+            )
             Spacer(modifier = GlanceModifier.height(8.dp))
             Text(
                 text = "${state.habitsDone}/${state.habitsTotal} habits",
@@ -246,6 +243,16 @@ class TasksWidget : GlanceAppWidget() {
                     fontSize = 12.sp,
                 ),
             )
+            if (state.staleLabel != null) {
+                Spacer(modifier = GlanceModifier.height(2.dp))
+                Text(
+                    text = state.staleLabel,
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onSurfaceVariant,
+                        fontSize = 10.sp,
+                    ),
+                )
+            }
         }
     }
 
@@ -283,6 +290,16 @@ class TasksWidget : GlanceAppWidget() {
                         ),
                     )
                 }
+            }
+            if (state.staleLabel != null) {
+                Spacer(modifier = GlanceModifier.height(4.dp))
+                Text(
+                    text = state.staleLabel,
+                    style = TextStyle(
+                        color = GlanceTheme.colors.onSurfaceVariant,
+                        fontSize = 11.sp,
+                    ),
+                )
             }
         }
     }
@@ -346,21 +363,16 @@ class TasksWidget : GlanceAppWidget() {
         ) {
             Box(
                 modifier = GlanceModifier
-                    .size(40.dp)
-                    .background(GlanceTheme.colors.primaryContainer)
-                    .cornerRadius(20.dp)
                     .clickable(
                         actionStartActivity(Intent(context, MainActivity::class.java)),
                     ),
-                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = "${state.habitsDone}/${state.habitsTotal}",
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onPrimaryContainer,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
+                ProgressRing(
+                    context = context,
+                    done = state.habitsDone,
+                    total = state.habitsTotal,
+                    sizeDp = 42,
+                    fontSizeSp = 12,
                 )
             }
             Spacer(modifier = GlanceModifier.width(8.dp))
@@ -571,5 +583,75 @@ class TasksWidget : GlanceAppWidget() {
                 )
             }
         }
+    }
+
+    @Composable
+    private fun ProgressRing(
+        context: Context,
+        done: Int,
+        total: Int,
+        sizeDp: Int,
+        fontSizeSp: Int,
+    ) {
+        val density = context.resources.displayMetrics.density
+        val sizePx = (sizeDp * density).toInt().coerceAtLeast(48)
+        val strokePx = 4f * density
+        val trackColor = GlanceTheme.colors.surfaceVariant.getColor(context).toArgb()
+        val arcColor = GlanceTheme.colors.primary.getColor(context).toArgb()
+        val bitmap = drawProgressRingBitmap(done, total, sizePx, strokePx, trackColor, arcColor)
+
+        Box(
+            modifier = GlanceModifier
+                .size(sizeDp.dp)
+                .semantics { contentDescription = "$done of $total habits done" },
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                provider = ImageProvider(bitmap),
+                contentDescription = "$done of $total habits done",
+                modifier = GlanceModifier.fillMaxSize(),
+            )
+            Text(
+                text = "$done/$total",
+                style = TextStyle(
+                    color = GlanceTheme.colors.onSurface,
+                    fontSize = fontSizeSp.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+            )
+        }
+    }
+
+    private fun drawProgressRingBitmap(
+        done: Int,
+        total: Int,
+        sizePx: Int,
+        strokePx: Float,
+        trackColor: Int,
+        arcColor: Int,
+    ): Bitmap {
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val inset = strokePx / 2f + 2f
+        val rect = RectF(inset, inset, sizePx - inset, sizePx - inset)
+
+        val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokePx
+            color = trackColor
+        }
+        canvas.drawArc(rect, 0f, 360f, false, trackPaint)
+
+        if (total > 0 && done > 0) {
+            val sweep = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) * 360f
+            val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = strokePx
+                strokeCap = Paint.Cap.ROUND
+                color = arcColor
+            }
+            canvas.drawArc(rect, -90f, sweep, false, arcPaint)
+        }
+        return bitmap
     }
 }
