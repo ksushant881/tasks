@@ -28,5 +28,12 @@ Output prints `TOKEN=<raw-token>` (shown once) and `TOKEN_HASH=phone:<sha256hex>
 If the server database is lost or corrupted:
 
 1. Stop `tasksd`, remove or move aside the corrupted `tasks.db` (and `-wal`/`-shm` files), and start `tasksd` to initialize a fresh schema (`cursor = 0`).
-2. Reset the sync cursor on the phone (or trigger a full push) so the phone sends all local reminders and habit entries with `since: 0`.
+2. Open **Settings** on the phone app and tap **Send everything to the server** (resets the local cursor to `0`, marks all local reminders and habit entries dirty, and pushes them).
 3. Run `tasks-vault sync` on the laptop to restore habit definitions and merge recent habit entries.
+
+## Set up `tasks-vault` on Windows
+
+1. Build the binary: `go build -o "$env:LOCALAPPDATA\tasks-vault\tasks-vault.exe" ./cmd/tasks-vault`.
+2. Create `%APPDATA%\tasks-vault\config.json` (`server_url`, `vault_path`, `habit_skip_weekdays`) and `%APPDATA%\tasks-vault\token` (raw `vault` bearer token).
+3. Test with `tasks-vault.exe sync --dry-run` before the first real write.
+4. Register the 15-minute + logon scheduled task by running `scripts/install-vault-task.ps1`.

@@ -2,24 +2,38 @@
 
 Personal reminders and daily habit tracking across Android and Obsidian, backed by a lightweight Go + SQLite sync server.
 
+![Tasks Today screen](docs/images/app-today.png)
+
 ## Quick start
 
-Generate a device token:
+### Server (`tasksd`)
+
+Generate device tokens:
 
 ```sh
 go run ./cmd/tasksd token phone
+go run ./cmd/tasksd token vault
 ```
 
 Run the server:
 
 ```sh
-DATABASE_PATH=./tasks.db TOKEN_HASHES="phone:<sha256hex>" go run ./cmd/tasksd
+DATABASE_PATH=./tasks.db TOKEN_HASHES="phone:<sha256hex>,vault:<sha256hex>" go run ./cmd/tasksd
 ```
 
-Check health:
+### Android app
 
 ```sh
-curl http://localhost:8080/healthz
+cd app
+flutter pub get
+flutter build apk --release --split-per-abi
+```
+
+### Vault sync tool (`tasks-vault`)
+
+```sh
+go build -o tasks-vault.exe ./cmd/tasks-vault
+tasks-vault.exe sync --dry-run
 ```
 
 ## Documentation
