@@ -1,0 +1,99 @@
+# Sync API
+
+`tasksd` exposes two HTTP endpoints. No CORS headers are emitted. All responses include standard security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cache-Control: no-store`, `Content-Security-Policy: default-src 'none'`, `Referrer-Policy: no-referrer`).
+
+## `GET /healthz`
+
+Unauthenticated health check. Verifies SQLite connectivity.
+
+**Responses**
+- `200 OK`: `{"status":"ok"}`
+- `503 Service Unavailable`: `{"error":"database unavailable"}`
+
+## `POST /api/v1/sync`
+
+Executes a bidirectional sync in a single SQLite transaction.
+
+**Headers**
+- `Authorization: Bearer <token>` (required)
+- `Content-Type: application/json`
+
+**Limits**
+- Request body: 1 MiB max.
+- Combined rows (`reminders` + `habits` + `habit_entries`): 1,000 max per call.
+- `title`: 1–500 characters; `notes`: 0–4,000 characters.
+- `due_date` / `date`: `YYYY-MM-DD`; `remind_time`: `HH:MM` (`00:00`–`23:59`).
+- Invalid input returns `400 Bad Request` with `{"error":"..."}` and applies nothing.
+
+**Authorization rules**
+- Missing or invalid token: `401 Unauthorized`.
+- More than 10 failed auth attempts per minute from the same IP (`CF-Connecting-IP` or remote IP): `429 Too Many Requests` with `Retry-After: 60`.
+- Non-`vault` devices sending a non-empty `habits` array: `403 Forbidden` and nothing applied.
+
+**Conflict resolution & cursors**
+- Last-writer-wins (LWW) on `updated_at` (epoch ms). Ties keep the stored row.
+- Incoming `updated_at` more than 24 hours in the future is clamped to server time.
+- Accepted rows receive `rev = next global counter`.
+- Response returns all rows with `rev > since` (including rows just accepted).
+- Deletes use `deleted: true` tombstones, purged after 90 days. If `since` is older than the purge horizon, the server sets `"full_resync": true` and returns all live rows.
+
+**Example request**
+
+```json
+{
+  "since": 0,
+  "device": "phone",
+  "reminders": [
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "title": "Pay rent",
+      "notes": "",
+      "due_date": "2026-12-20",
+      "remind_time": "09:00",
+      "completed_at": null,
+      "deleted": false,
+      "updated_at": 1766059200000
+    }
+  ],
+  "habits": [],
+  "habit_entries": [
+    {
+      "date": "2026-12-18",
+      "habit_id": "gym",
+      "value": "x",
+      "updated_at": 1766059200000
+    }
+  ]
+}
+```
+
+**Example response**
+
+```json
+{
+  "cursor": 2,
+  "reminders": [
+    {
+      "id": "11111111-1111-4111-8111-111111111111",
+      "title": "Pay rent",
+      "notes": "",
+      "due_date": "2026-12-20",
+      "remind_time": "09:00",
+      "completed_at": null,
+      "deleted": false,
+      "updated_at": 1766059200000,
+      "rev": 1
+    }
+  ],
+  "habits": [],
+  "habit_entries": [
+    {
+      "date": "2026-12-18",
+      "habit_id": "gym",
+      "value": "x",
+      "updated_at": 1766059200000,
+      "rev": 2
+    }
+  ]
+}
+```
