@@ -1,0 +1,85 @@
+import 'package:uuid/uuid.dart';
+
+import '../../domain/sync/models.dart';
+import '../db/app_database.dart';
+
+/// High-level CRUD operations for reminders and habit entries.
+class TasksRepository {
+  TasksRepository({required this.db, required this.now, Uuid? uuid})
+    : _uuid = uuid ?? const Uuid();
+
+  final AppDatabase db;
+  final DateTime Function() now;
+  final Uuid _uuid;
+
+  Future<Reminder> createReminder({
+    required String title,
+    String notes = '',
+    String? dueDate,
+    String? remindTime,
+  }) async {
+    final r = Reminder(
+      id: _uuid.v4(),
+      title: title.trim(),
+      notes: notes.trim(),
+      dueDate: dueDate,
+      remindTime: remindTime,
+      updatedAt: now().millisecondsSinceEpoch,
+      dirty: true,
+    );
+    await db.upsertReminder(r);
+    return r;
+  }
+
+  Future<Reminder> updateReminder(Reminder updated) async {
+    final r = updated.copyWith(
+      updatedAt: now().millisecondsSinceEpoch,
+      dirty: true,
+    );
+    await db.upsertReminder(r);
+    return r;
+  }
+
+  Future<Reminder> toggleComplete(Reminder reminder) async {
+    final nowMs = now().millisecondsSinceEpoch;
+    final r = reminder.completedAt == null
+        ? reminder.copyWith(completedAt: nowMs, updatedAt: nowMs, dirty: true)
+        : reminder.copyWith(
+            clearCompletedAt: true,
+            updatedAt: nowMs,
+            dirty: true,
+          );
+    await db.upsertReminder(r);
+    return r;
+  }
+
+  Future<Reminder> softDelete(Reminder reminder) async {
+    final nowMs = now().millisecondsSinceEpoch;
+    final r = reminder.copyWith(deleted: true, updatedAt: nowMs, dirty: true);
+    await db.upsertReminder(r);
+    return r;
+  }
+
+  Future<Reminder> restore(Reminder reminder) async {
+    final nowMs = now().millisecondsSinceEpoch;
+    final r = reminder.copyWith(deleted: false, updatedAt: nowMs, dirty: true);
+    await db.upsertReminder(r);
+    return r;
+  }
+
+  Future<HabitEntry> setHabitValue({
+    required String date,
+    required String habitId,
+    required String value,
+  }) async {
+    final entry = HabitEntry(
+      date: date,
+      habitId: habitId,
+      value: value,
+      updatedAt: now().millisecondsSinceEpoch,
+      dirty: true,
+    );
+    await db.upsertHabitEntry(entry);
+    return entry;
+  }
+}

@@ -1,0 +1,216 @@
+/// Pure-Dart domain models matching the Tasks sync protocol.
+class Reminder {
+  const Reminder({
+    required this.id,
+    required this.title,
+    this.notes = '',
+    this.dueDate,
+    this.remindTime,
+    this.completedAt,
+    this.deleted = false,
+    required this.updatedAt,
+    this.rev = 0,
+    this.dirty = false,
+  });
+
+  final String id;
+  final String title;
+  final String notes;
+  final String? dueDate;
+  final String? remindTime;
+  final int? completedAt;
+  final bool deleted;
+  final int updatedAt;
+  final int rev;
+  final bool dirty;
+
+  Reminder copyWith({
+    String? title,
+    String? notes,
+    String? dueDate,
+    bool clearDueDate = false,
+    String? remindTime,
+    bool clearRemindTime = false,
+    int? completedAt,
+    bool clearCompletedAt = false,
+    bool? deleted,
+    int? updatedAt,
+    int? rev,
+    bool? dirty,
+  }) {
+    return Reminder(
+      id: id,
+      title: title ?? this.title,
+      notes: notes ?? this.notes,
+      dueDate: clearDueDate ? null : (dueDate ?? this.dueDate),
+      remindTime: clearRemindTime ? null : (remindTime ?? this.remindTime),
+      completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
+      deleted: deleted ?? this.deleted,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rev: rev ?? this.rev,
+      dirty: dirty ?? this.dirty,
+    );
+  }
+
+  Map<String, dynamic> toSyncJson() => {
+    'id': id,
+    'title': title,
+    'notes': notes,
+    'due_date': dueDate,
+    'remind_time': remindTime,
+    'completed_at': completedAt,
+    'deleted': deleted,
+    'updated_at': updatedAt,
+  };
+
+  factory Reminder.fromSyncJson(Map<String, dynamic> json) {
+    return Reminder(
+      id: json['id'] as String,
+      title: json['title'] as String,
+      notes: (json['notes'] as String?) ?? '',
+      dueDate: json['due_date'] as String?,
+      remindTime: json['remind_time'] as String?,
+      completedAt: (json['completed_at'] as num?)?.toInt(),
+      deleted: (json['deleted'] as bool?) ?? false,
+      updatedAt: (json['updated_at'] as num).toInt(),
+      rev: (json['rev'] as num?)?.toInt() ?? 0,
+      dirty: false,
+    );
+  }
+}
+
+/// Habit definition owned by the vault client.
+class Habit {
+  const Habit({
+    required this.id,
+    required this.name,
+    required this.kind,
+    required this.position,
+    this.skipWeekdays = const [],
+    this.active = true,
+    this.shortLabel,
+    required this.updatedAt,
+    this.rev = 0,
+  });
+
+  final String id;
+  final String name;
+  final String kind; // 'check' | 'number'
+  final int position;
+  final List<String> skipWeekdays;
+  final bool active;
+  final String? shortLabel;
+  final int updatedAt;
+  final int rev;
+
+  String get effectiveShortLabel {
+    if (shortLabel != null && shortLabel!.trim().isNotEmpty) {
+      return shortLabel!.trim();
+    }
+    return name.isNotEmpty ? name[0].toUpperCase() : '?';
+  }
+
+  factory Habit.fromSyncJson(Map<String, dynamic> json) {
+    return Habit(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      kind: json['kind'] as String,
+      position: (json['position'] as num).toInt(),
+      skipWeekdays:
+          (json['skip_weekdays'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
+      active: (json['active'] as bool?) ?? true,
+      updatedAt: (json['updated_at'] as num).toInt(),
+      rev: (json['rev'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+/// Daily value recorded for a habit.
+class HabitEntry {
+  const HabitEntry({
+    required this.date,
+    required this.habitId,
+    required this.value,
+    required this.updatedAt,
+    this.rev = 0,
+    this.dirty = false,
+  });
+
+  final String date;
+  final String habitId;
+  final String value;
+  final int updatedAt;
+  final int rev;
+  final bool dirty;
+
+  HabitEntry copyWith({String? value, int? updatedAt, int? rev, bool? dirty}) {
+    return HabitEntry(
+      date: date,
+      habitId: habitId,
+      value: value ?? this.value,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rev: rev ?? this.rev,
+      dirty: dirty ?? this.dirty,
+    );
+  }
+
+  Map<String, dynamic> toSyncJson() => {
+    'date': date,
+    'habit_id': habitId,
+    'value': value,
+    'updated_at': updatedAt,
+  };
+
+  factory HabitEntry.fromSyncJson(Map<String, dynamic> json) {
+    return HabitEntry(
+      date: json['date'] as String,
+      habitId: json['habit_id'] as String,
+      value: json['value'] as String,
+      updatedAt: (json['updated_at'] as num).toInt(),
+      rev: (json['rev'] as num?)?.toInt() ?? 0,
+      dirty: false,
+    );
+  }
+}
+
+/// Payload returned by POST /api/v1/sync.
+class SyncResponse {
+  const SyncResponse({
+    required this.cursor,
+    this.fullResync = false,
+    this.reminders = const [],
+    this.habits = const [],
+    this.habitEntries = const [],
+  });
+
+  final int cursor;
+  final bool fullResync;
+  final List<Reminder> reminders;
+  final List<Habit> habits;
+  final List<HabitEntry> habitEntries;
+
+  factory SyncResponse.fromJson(Map<String, dynamic> json) {
+    return SyncResponse(
+      cursor: (json['cursor'] as num).toInt(),
+      fullResync: (json['full_resync'] as bool?) ?? false,
+      reminders:
+          (json['reminders'] as List<dynamic>?)
+              ?.map((e) => Reminder.fromSyncJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
+      habits:
+          (json['habits'] as List<dynamic>?)
+              ?.map((e) => Habit.fromSyncJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
+      habitEntries:
+          (json['habit_entries'] as List<dynamic>?)
+              ?.map((e) => HabitEntry.fromSyncJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
+    );
+  }
+}
