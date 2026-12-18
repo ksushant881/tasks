@@ -16,6 +16,14 @@ import (
 
 const maxBodyBytes = 1 << 20 // 1 MiB
 
+type apiCtxKey int
+
+const deviceHolderKey apiCtxKey = 1
+
+type deviceHolder struct {
+	name string
+}
+
 // SyncStore defines the persistence operations required by the HTTP handlers.
 type SyncStore interface {
 	Ping(ctx context.Context) error
@@ -125,6 +133,9 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			return
 		}
 
+		if holder, ok := r.Context().Value(deviceHolderKey).(*deviceHolder); ok && holder != nil {
+			holder.name = device
+		}
 		ctx := auth.ContextWithDevice(r.Context(), device)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -141,15 +152,36 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
+type writeTracker struct {
+	http.ResponseWriter
+	written bool
+}
+
+func (wt *writeTracker) WriteHeader(code int) {
+	wt.written = true
+	wt.ResponseWriter.WriteHeader(code)
+}
+
+func (wt *writeTracker) Write(b []byte) (int, error) {
+	wt.written = true
+	return wt.ResponseWriter.Write(b)
+}
+
 func (s *Server) recoverMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		wt := &writeTracker{ResponseWriter: w}
 		defer func() {
 			if rec := recover(); rec != nil {
+				if rec == http.ErrAbortHandler {
+					panic(rec)
+				}
 				s.logger.Error("panic recovered", slog.String("path", r.URL.Path))
-				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
+				if !wt.written {
+					writeJSON(wt, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
+				}
 			}
 		}()
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(wt, r)
 	})
 }
 
@@ -166,19 +198,17 @@ func (sr *statusRecorder) WriteHeader(code int) {
 func (s *Server) logMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		holder := &deviceHolder{}
+		r = r.WithContext(context.WithValue(r.Context(), deviceHolderKey, holder))
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
 
-		device := ""
-		if d, ok := auth.DeviceFromContext(r.Context()); ok {
-			device = d
-		}
 		s.logger.Info("http request",
 			slog.String("method", r.Method),
 			slog.String("path", r.URL.Path),
 			slog.Int("status", rec.status),
 			slog.Int64("ms", time.Since(start).Milliseconds()),
-			slog.String("device", device),
+			slog.String("device", holder.name),
 		)
 	})
 }

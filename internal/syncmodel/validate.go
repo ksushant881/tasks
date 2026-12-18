@@ -3,6 +3,7 @@ package syncmodel
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"time"
 	"unicode/utf8"
 )
@@ -23,9 +24,10 @@ const (
 )
 
 var (
-	uuidV4Regex  = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$`)
-	habitIDRegex = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
-	validDays    = map[string]bool{
+	uuidV4Regex     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$`)
+	habitIDRegex    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	entryValueRegex = regexp.MustCompile(`^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,2})?$`)
+	validDays       = map[string]bool{
 		"MON": true, "TUE": true, "WED": true, "THU": true,
 		"FRI": true, "SAT": true, "SUN": true,
 	}
@@ -117,8 +119,8 @@ func validateHabitEntry(e HabitEntry) error {
 	if len(e.HabitID) == 0 || len(e.HabitID) > MaxHabitIDLen || !habitIDRegex.MatchString(e.HabitID) {
 		return fmt.Errorf("invalid habit_id %q", e.HabitID)
 	}
-	if utf8.RuneCountInString(e.Value) > MaxEntryValueRunes {
-		return fmt.Errorf("value length exceeds %d", MaxEntryValueRunes)
+	if utf8.RuneCountInString(e.Value) > MaxEntryValueRunes || !isValidEntryValue(e.Value) {
+		return fmt.Errorf("invalid habit_entry value %q", e.Value)
 	}
 	if e.UpdatedAt < 0 {
 		return fmt.Errorf("updated_at must be >= 0")
@@ -146,4 +148,16 @@ func isValidTime(s string) bool {
 		return false
 	}
 	return t.Format("15:04") == s
+}
+
+func isValidEntryValue(s string) bool {
+	switch s {
+	case "", "x", "-":
+		return true
+	}
+	if !entryValueRegex.MatchString(s) {
+		return false
+	}
+	v, err := strconv.ParseFloat(s, 64)
+	return err == nil && v >= 0 && v <= 500
 }

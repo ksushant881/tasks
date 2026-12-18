@@ -225,3 +225,70 @@ func TestStartupRefusesMissingTokenHashes(t *testing.T) {
 		t.Fatalf("expected non-zero exit when TOKEN_HASHES is missing, output: %s", out)
 	}
 }
+
+func TestRequestLogIncludesDeviceAndNeverToken(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "log.db"))
+	if err != nil {
+		t.Fatalf("store.Open: %v", err)
+	}
+	defer func() { _ = st.Close() }()
+
+	phoneTok, phoneLine, err := auth.GenerateToken("phone")
+	if err != nil {
+		t.Fatalf("GenerateToken: %v", err)
+	}
+	verifier, err := auth.ParseTokenHashes(phoneLine)
+	if err != nil {
+		t.Fatalf("ParseTokenHashes: %v", err)
+	}
+
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
+	srv := NewServer(st, verifier, logger)
+
+	rec := doSyncReq(t, srv.Handler(), phoneTok, []byte(`{"since":0,"device":"phone"}`))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+
+	logLine := logBuf.String()
+	if !strings.Contains(logLine, `"device":"phone"`) {
+		t.Fatalf("expected log line to contain device phone, got: %s", logLine)
+	}
+	if strings.Contains(logLine, phoneTok) {
+		t.Fatalf("token leaked in log line: %s", logLine)
+	}
+}
+
+func TestRecoverMiddlewareAbortAndPartialWrite(t *testing.T) {
+	env := newTestEnv(t)
+
+	// 1. http.ErrAbortHandler must be re-panicked.
+	abortHandler := env.srv.recoverMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		panic(http.ErrAbortHandler)
+	}))
+	func() {
+		defer func() {
+			r := recover()
+			if r != http.ErrAbortHandler {
+				t.Fatalf("expected http.ErrAbortHandler re-panic, got %v", r)
+			}
+		}()
+		abortHandler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+	}()
+
+	// 2. Panic after response headers/body written must not overwrite with 500 JSON.
+	partialHandler := env.srv.recoverMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte("partial"))
+		panic("late panic")
+	}))
+	rec := httptest.NewRecorder()
+	partialHandler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 preserved, got %d", rec.Code)
+	}
+	if rec.Body.String() != "partial" {
+		t.Fatalf("expected partial body without 500 JSON, got %q", rec.Body.String())
+	}
+}
