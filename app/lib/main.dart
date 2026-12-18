@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'ui/sample_screen.dart';
+import 'data/sync/background_sync.dart';
+import 'ui/home_shell.dart';
 import 'ui/theme/app_theme.dart';
 
 /// Registers bundled font licences so they appear on the app's licences page.
@@ -16,8 +17,12 @@ void registerAppLicenses() {
   });
 }
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   registerAppLicenses();
+  final bg = BackgroundSyncScheduler();
+  await bg.initialize();
+  await bg.triggerImmediateSync();
   runApp(const ProviderScope(child: TasksApp()));
 }
 
@@ -31,7 +36,7 @@ class TasksApp extends StatelessWidget {
       title: 'Tasks',
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      home: const SampleScreen(),
+      home: const HomeShell(),
     );
   }
 }

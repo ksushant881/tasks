@@ -32,6 +32,7 @@ Future<void> pumpGoldenScreen(
   double textScale = 1.0,
   Size size = const Size(360, 640),
   List<ImageProvider> precacheImages = const [],
+  List<Override> overrides = const [],
 }) async {
   await loadAppFonts();
 
@@ -46,7 +47,10 @@ Future<void> pumpGoldenScreen(
 
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [clockProvider.overrideWithValue(() => fixedTestNow)],
+      overrides: [
+        clockProvider.overrideWithValue(() => fixedTestNow),
+        ...overrides,
+      ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: brightness == Brightness.light
