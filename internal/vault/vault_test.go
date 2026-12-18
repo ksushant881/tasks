@@ -151,3 +151,89 @@ func TestRenderRemindersMarkdown(t *testing.T) {
 		t.Fatalf("missing done item:\n%s", md)
 	}
 }
+
+func TestRemindersGoldenFile(t *testing.T) {
+	now := time.Date(2026, 12, 18, 14, 0, 0, 0, time.UTC)
+	dOverdue := "2026-12-17"
+	dToday := "2026-12-18"
+	dNext30 := "2027-01-05"
+	dLater := "2027-12-18"
+	t17 := "17:00"
+	doneAt := now.Add(-24 * time.Hour).UnixMilli()
+
+	got := RenderRemindersMarkdown([]syncmodel.Reminder{
+		{ID: "1", Title: "Pay [[bill]]", DueDate: &dOverdue},
+		{ID: "2", Title: "Call bank", DueDate: &dToday, RemindTime: &t17},
+		{ID: "3", Title: "Renew pass", DueDate: &dNext30},
+		{ID: "4", Title: "Annual checkup", DueDate: &dLater},
+		{ID: "5", Title: "Someday task"},
+		{ID: "6", Title: "Finished", CompletedAt: &doneAt},
+	}, now)
+
+	wantBytes, err := os.ReadFile(filepath.Join("testdata", "reminders_golden.md"))
+	if err != nil {
+		t.Fatalf("read golden: %v", err)
+	}
+	want := strings.ReplaceAll(string(wantBytes), "\r\n", "\n")
+	if got != want {
+		t.Fatalf("golden mismatch:\ngot:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestCRLFUnchangedAndSkipDash(t *testing.T) {
+	crlfInput := "# Daily Habits\r\n\r\n## Log\r\n\r\n| Date | Gym | Weight (kg) | Notes |\r\n| :--- | :---: | :---: | :--- |\r\n| 2026-12-18 | - | 71.40 | Tuesday closed |\r\n\r\nEnd prose.\r\n"
+	tbl, err := ParseHabitTable(crlfInput)
+	if err != nil {
+		t.Fatalf("ParseHabitTable: %v", err)
+	}
+	if tbl.CellsByDate["2026-12-18"][1] != "-" {
+		t.Fatalf("expected '-' skip value, got %q", tbl.CellsByDate["2026-12-18"][1])
+	}
+
+	base := map[string]map[string]string{
+		"2026-12-18": {"gym": "-", "weight-kg": "71.40"},
+	}
+	server := []syncmodel.HabitEntry{
+		{Date: "2026-12-18", HabitID: "gym", Value: "-"},
+		{Date: "2026-12-18", HabitID: "weight-kg", Value: "71.40"},
+	}
+	res := ThreeWayMerge(tbl, server, base, "2026-12-05", 5000)
+	if res.Changed || len(res.ToPush) != 0 {
+		t.Fatalf("expected no changes on identical state, got changed=%v push=%v", res.Changed, res.ToPush)
+	}
+}
+
+func TestMergeCellClearedAndEndRowInsert(t *testing.T) {
+	input := "# Daily Habits\r\n\r\n## Log\r\n\r\n| Date | Gym | Water | Notes |\r\n| :--- | :---: | :---: | :--- |\r\n| 2026-12-16 | x | | Note A |\r\n\r\nAfter table prose.\r\n"
+	tbl, err := ParseHabitTable(input)
+	if err != nil {
+		t.Fatalf("ParseHabitTable: %v", err)
+	}
+
+	// Base had gym='x', water='x' on 2026-12-16.
+	// Vault cleared water -> '' (only vault changed -> push '').
+	// Server cleared gym -> '' (only server changed -> clear cell in table).
+	// Server added 2026-12-18 water='x' (insert at end before trailing prose).
+	base := map[string]map[string]string{
+		"2026-12-16": {"gym": "x", "water": "x"},
+	}
+	server := []syncmodel.HabitEntry{
+		{Date: "2026-12-16", HabitID: "gym", Value: ""},
+		{Date: "2026-12-16", HabitID: "water", Value: "x"},
+		{Date: "2026-12-18", HabitID: "water", Value: "x"},
+	}
+
+	res := ThreeWayMerge(tbl, server, base, "2026-12-05", 5000)
+	if !res.Changed {
+		t.Fatalf("expected table change")
+	}
+	if !strings.Contains(res.UpdatedText, "| 2026-12-16 |  |  | Note A |") {
+		t.Fatalf("expected gym cleared and Notes preserved:\n%s", res.UpdatedText)
+	}
+	if !strings.Contains(res.UpdatedText, "| 2026-12-18 |  | x |  |\r\n\r\nAfter table prose.") {
+		t.Fatalf("expected 2026-12-18 inserted at end before trailing prose:\n%s", res.UpdatedText)
+	}
+	if len(res.ToPush) != 1 || res.ToPush[0].HabitID != "water" || res.ToPush[0].Value != "" {
+		t.Fatalf("expected cleared water cell pushed, got %+v", res.ToPush)
+	}
+}
