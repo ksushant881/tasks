@@ -300,3 +300,80 @@ func TestTombstonePurgeAndFullResync(t *testing.T) {
 		t.Fatalf("expected incremental empty sync, got %+v", res2)
 	}
 }
+
+func TestLosingWriteReturned(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	remID := "88888888-8888-4888-8888-888888888888"
+
+	// Initial write at updated_at=2000
+	r1, err := st.Sync(ctx, syncmodel.SyncRequest{
+		Device: "phone",
+		Reminders: []syncmodel.Reminder{{
+			ID: remID, Title: "Server wins", UpdatedAt: 2000,
+		}},
+		Habits: []syncmodel.Habit{{
+			ID: "gym", Name: "Gym", Kind: "check", Position: 0, Active: true, UpdatedAt: 2000,
+		}},
+		HabitEntries: []syncmodel.HabitEntry{{
+			Date: "2026-12-18", HabitID: "gym", Value: "x", UpdatedAt: 2000,
+		}},
+	}, now)
+	if err != nil {
+		t.Fatalf("initial sync: %v", err)
+	}
+
+	// Losing write (older updated_at=1000) with since=r1.Cursor must return stored rows.
+	r2, err := st.Sync(ctx, syncmodel.SyncRequest{
+		Since:  r1.Cursor,
+		Device: "vault",
+		Reminders: []syncmodel.Reminder{
+			{ID: remID, Title: "Stale client", UpdatedAt: 1000},
+			{ID: remID, Title: "Tie client", UpdatedAt: 2000},
+		},
+		Habits: []syncmodel.Habit{{
+			ID: "gym", Name: "Old Gym", Kind: "check", Position: 0, Active: true, UpdatedAt: 1000,
+		}},
+		HabitEntries: []syncmodel.HabitEntry{{
+			Date: "2026-12-18", HabitID: "gym", Value: "-", UpdatedAt: 1000,
+		}},
+	}, now)
+	if err != nil {
+		t.Fatalf("losing sync: %v", err)
+	}
+	if r2.Cursor != r1.Cursor {
+		t.Fatalf("expected cursor %d unchanged, got %d", r1.Cursor, r2.Cursor)
+	}
+	if len(r2.Reminders) != 1 || r2.Reminders[0].Title != "Server wins" {
+		t.Fatalf("expected 1 stored reminder, got %+v", r2.Reminders)
+	}
+	if len(r2.Habits) != 1 || r2.Habits[0].Name != "Gym" {
+		t.Fatalf("expected 1 stored habit, got %+v", r2.Habits)
+	}
+	if len(r2.HabitEntries) != 1 || r2.HabitEntries[0].Value != "x" {
+		t.Fatalf("expected 1 stored habit_entry, got %+v", r2.HabitEntries)
+	}
+}
+
+func TestPragmasInDSN(t *testing.T) {
+	st := openTestStore(t)
+
+	var busyTimeout, foreignKeys, cacheSize int
+	var journalMode string
+	if err := st.db.QueryRow("PRAGMA busy_timeout;").Scan(&busyTimeout); err != nil {
+		t.Fatalf("busy_timeout: %v", err)
+	}
+	if err := st.db.QueryRow("PRAGMA foreign_keys;").Scan(&foreignKeys); err != nil {
+		t.Fatalf("foreign_keys: %v", err)
+	}
+	if err := st.db.QueryRow("PRAGMA journal_mode;").Scan(&journalMode); err != nil {
+		t.Fatalf("journal_mode: %v", err)
+	}
+	if err := st.db.QueryRow("PRAGMA cache_size;").Scan(&cacheSize); err != nil {
+		t.Fatalf("cache_size: %v", err)
+	}
+	if busyTimeout != 5000 || foreignKeys != 1 || journalMode != "wal" || cacheSize != -2000 {
+		t.Fatalf("unexpected pragmas: busy=%d fk=%d journal=%q cache=%d", busyTimeout, foreignKeys, journalMode, cacheSize)
+	}
+}

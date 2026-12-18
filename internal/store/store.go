@@ -29,24 +29,17 @@ type Store struct {
 
 // Open opens or creates the SQLite database at path, configures pragmas, and runs migrations.
 func Open(path string) (*Store, error) {
-	db, err := sql.Open("sqlite", path)
+	dsn := withPragmas(path)
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
 	// Single connection prevents SQLITE_BUSY across concurrent writers and keeps memory low.
 	db.SetMaxOpenConns(1)
 
-	pragmas := []string{
-		"PRAGMA journal_mode=WAL;",
-		"PRAGMA busy_timeout=5000;",
-		"PRAGMA cache_size=-2000;",
-		"PRAGMA foreign_keys=ON;",
-	}
-	for _, p := range pragmas {
-		if _, err := db.Exec(p); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("exec %q: %w", p, err)
-		}
+	if err := db.Ping(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("ping sqlite: %w", err)
 	}
 
 	s := &Store{db: db}
@@ -55,6 +48,14 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("migrate: %w", err)
 	}
 	return s, nil
+}
+
+func withPragmas(path string) string {
+	const pragmas = "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=cache_size(-2000)"
+	if strings.Contains(path, "?") {
+		return path + "&" + pragmas
+	}
+	return path + "?" + pragmas
 }
 
 // Close closes the underlying database connection.
@@ -196,6 +197,13 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 	}
 
 	startRev := rev
+	type entryKey struct {
+		date    string
+		habitID string
+	}
+	lostReminders := make(map[string]bool)
+	lostHabits := make(map[string]bool)
+	lostEntries := make(map[entryKey]bool)
 
 	for _, r := range req.Reminders {
 		r.UpdatedAt = clampTime(r.UpdatedAt)
@@ -205,6 +213,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 			return syncmodel.SyncResponse{}, fmt.Errorf("select reminder %s: %w", r.ID, err)
 		}
 		if errors.Is(err, sql.ErrNoRows) || r.UpdatedAt > existingUpdatedAt {
+			delete(lostReminders, r.ID)
 			rev++
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO reminders (id, title, notes, due_date, remind_time, completed_at, deleted, updated_at, rev)
@@ -221,6 +230,8 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 			`, r.ID, r.Title, r.Notes, r.DueDate, r.RemindTime, r.CompletedAt, boolToInt(r.Deleted), r.UpdatedAt, rev); err != nil {
 				return syncmodel.SyncResponse{}, fmt.Errorf("upsert reminder %s: %w", r.ID, err)
 			}
+		} else {
+			lostReminders[r.ID] = true
 		}
 	}
 
@@ -232,6 +243,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 			return syncmodel.SyncResponse{}, fmt.Errorf("select habit %s: %w", h.ID, err)
 		}
 		if errors.Is(err, sql.ErrNoRows) || h.UpdatedAt > existingUpdatedAt {
+			delete(lostHabits, h.ID)
 			rev++
 			skipJSON, err := json.Marshal(nonNilStrings(h.SkipWeekdays))
 			if err != nil {
@@ -251,6 +263,8 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 			`, h.ID, h.Name, h.Kind, h.Position, string(skipJSON), boolToInt(h.Active), h.UpdatedAt, rev); err != nil {
 				return syncmodel.SyncResponse{}, fmt.Errorf("upsert habit %s: %w", h.ID, err)
 			}
+		} else {
+			lostHabits[h.ID] = true
 		}
 	}
 
@@ -264,7 +278,9 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return syncmodel.SyncResponse{}, fmt.Errorf("select habit_entry %s/%s: %w", e.Date, e.HabitID, err)
 		}
+		key := entryKey{date: e.Date, habitID: e.HabitID}
 		if errors.Is(err, sql.ErrNoRows) || e.UpdatedAt > existingUpdatedAt {
+			delete(lostEntries, key)
 			rev++
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO habit_entries (date, habit_id, value, updated_at, rev)
@@ -276,6 +292,8 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 			`, e.Date, e.HabitID, e.Value, e.UpdatedAt, rev); err != nil {
 				return syncmodel.SyncResponse{}, fmt.Errorf("upsert habit_entry %s/%s: %w", e.Date, e.HabitID, err)
 			}
+		} else {
+			lostEntries[key] = true
 		}
 	}
 
@@ -291,13 +309,66 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 	if err != nil {
 		return syncmodel.SyncResponse{}, err
 	}
+	if !fullResync && len(lostReminders) > 0 {
+		seen := make(map[string]bool, len(reminders))
+		for _, r := range reminders {
+			seen[r.ID] = true
+		}
+		for id := range lostReminders {
+			if seen[id] {
+				continue
+			}
+			r, err := queryReminderByID(ctx, tx, id)
+			if err != nil {
+				return syncmodel.SyncResponse{}, err
+			}
+			reminders = append(reminders, r)
+		}
+		sort.Slice(reminders, func(i, j int) bool { return reminders[i].Rev < reminders[j].Rev })
+	}
+
 	habits, err := queryHabits(ctx, tx, req.Since, fullResync)
 	if err != nil {
 		return syncmodel.SyncResponse{}, err
 	}
+	if !fullResync && len(lostHabits) > 0 {
+		seen := make(map[string]bool, len(habits))
+		for _, h := range habits {
+			seen[h.ID] = true
+		}
+		for id := range lostHabits {
+			if seen[id] {
+				continue
+			}
+			h, err := queryHabitByID(ctx, tx, id)
+			if err != nil {
+				return syncmodel.SyncResponse{}, err
+			}
+			habits = append(habits, h)
+		}
+		sort.Slice(habits, func(i, j int) bool { return habits[i].Rev < habits[j].Rev })
+	}
+
 	entries, err := queryHabitEntries(ctx, tx, req.Since, fullResync)
 	if err != nil {
 		return syncmodel.SyncResponse{}, err
+	}
+	if !fullResync && len(lostEntries) > 0 {
+		seen := make(map[entryKey]bool, len(entries))
+		for _, e := range entries {
+			seen[entryKey{date: e.Date, habitID: e.HabitID}] = true
+		}
+		for k := range lostEntries {
+			if seen[k] {
+				continue
+			}
+			e, err := queryHabitEntryByKey(ctx, tx, k.date, k.habitID)
+			if err != nil {
+				return syncmodel.SyncResponse{}, err
+			}
+			entries = append(entries, e)
+		}
+		sort.Slice(entries, func(i, j int) bool { return entries[i].Rev < entries[j].Rev })
 	}
 
 	if err := tx.Commit(); err != nil {
@@ -426,6 +497,65 @@ func queryHabitEntries(ctx context.Context, tx *sql.Tx, since int64, fullResync 
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+func queryReminderByID(ctx context.Context, tx *sql.Tx, id string) (syncmodel.Reminder, error) {
+	var r syncmodel.Reminder
+	var dueDate, remindTime sql.NullString
+	var completedAt sql.NullInt64
+	var deleted int
+	err := tx.QueryRowContext(ctx,
+		`SELECT id, title, notes, due_date, remind_time, completed_at, deleted, updated_at, rev FROM reminders WHERE id = ?`,
+		id,
+	).Scan(&r.ID, &r.Title, &r.Notes, &dueDate, &remindTime, &completedAt, &deleted, &r.UpdatedAt, &r.Rev)
+	if err != nil {
+		return syncmodel.Reminder{}, fmt.Errorf("query reminder %s: %w", id, err)
+	}
+	if dueDate.Valid {
+		v := dueDate.String
+		r.DueDate = &v
+	}
+	if remindTime.Valid {
+		v := remindTime.String
+		r.RemindTime = &v
+	}
+	if completedAt.Valid {
+		v := completedAt.Int64
+		r.CompletedAt = &v
+	}
+	r.Deleted = deleted != 0
+	return r, nil
+}
+
+func queryHabitByID(ctx context.Context, tx *sql.Tx, id string) (syncmodel.Habit, error) {
+	var h syncmodel.Habit
+	var skipJSON string
+	var active int
+	err := tx.QueryRowContext(ctx,
+		`SELECT id, name, kind, position, skip_weekdays, active, updated_at, rev FROM habits WHERE id = ?`,
+		id,
+	).Scan(&h.ID, &h.Name, &h.Kind, &h.Position, &skipJSON, &active, &h.UpdatedAt, &h.Rev)
+	if err != nil {
+		return syncmodel.Habit{}, fmt.Errorf("query habit %s: %w", id, err)
+	}
+	if err := json.Unmarshal([]byte(skipJSON), &h.SkipWeekdays); err != nil {
+		return syncmodel.Habit{}, fmt.Errorf("unmarshal skip_weekdays: %w", err)
+	}
+	h.SkipWeekdays = nonNilStrings(h.SkipWeekdays)
+	h.Active = active != 0
+	return h, nil
+}
+
+func queryHabitEntryByKey(ctx context.Context, tx *sql.Tx, date, habitID string) (syncmodel.HabitEntry, error) {
+	var e syncmodel.HabitEntry
+	err := tx.QueryRowContext(ctx,
+		`SELECT date, habit_id, value, updated_at, rev FROM habit_entries WHERE date = ? AND habit_id = ?`,
+		date, habitID,
+	).Scan(&e.Date, &e.HabitID, &e.Value, &e.UpdatedAt, &e.Rev)
+	if err != nil {
+		return syncmodel.HabitEntry{}, fmt.Errorf("query habit_entry %s/%s: %w", date, habitID, err)
+	}
+	return e, nil
 }
 
 func boolToInt(b bool) int {
