@@ -12,7 +12,8 @@ import '../settings/app_settings.dart';
 import '../sync/background_sync.dart';
 
 const String widgetSnapshotKey = 'tasks_snapshot';
-const String androidWidgetName = 'TasksWidgetReceiver';
+const String qualifiedAndroidWidgetName =
+    'dev.selfhostit.tasks.widget.TasksWidgetReceiver';
 
 final RegExp _weightValueRegex = RegExp(
   r'^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,2})?$',
@@ -146,10 +147,14 @@ class WidgetBridge {
       widgetSnapshotKey,
       jsonEncode(snapshot.toJson()),
     );
-    await HomeWidget.updateWidget(androidName: androidWidgetName);
+    await HomeWidget.updateWidget(
+      qualifiedAndroidName: qualifiedAndroidWidgetName,
+    );
   }
 
   static Future<void> requestPinWidget() {
-    return HomeWidget.requestPinWidget(androidName: androidWidgetName);
+    return HomeWidget.requestPinWidget(
+      qualifiedAndroidName: qualifiedAndroidWidgetName,
+    );
   }
 }

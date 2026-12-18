@@ -41,6 +41,7 @@ class TodayScreen extends ConsumerWidget {
 
         final hasReminders =
             grouped.overdue.isNotEmpty || grouped.today.isNotEmpty;
+        final leftCount = grouped.overdue.length + grouped.today.length;
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
@@ -49,24 +50,16 @@ class TodayScreen extends ConsumerWidget {
               DateFormat('EEEE, d MMM').format(now),
               style: Theme.of(context).textTheme.headlineSmall,
             ),
-            const SizedBox(height: 4),
-            Text(
-              formatLeftSummary(
-                leftCount: grouped.overdue.length + grouped.today.length,
-                overdueCount: grouped.overdue.length,
-              ),
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-            if (habits.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              _TodayHabitStrip(
-                todayStr: todayStr,
-                weekdayCode: _weekdayCode(now.weekday),
-                habits: habits,
-                entryByHabit: entryByHabit,
-                allEntries: entries,
+            if (leftCount > 0) ...[
+              const SizedBox(height: 4),
+              Text(
+                formatLeftSummary(
+                  leftCount: leftCount,
+                  overdueCount: grouped.overdue.length,
+                ),
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
             const SizedBox(height: 16),
@@ -87,6 +80,16 @@ class TodayScreen extends ConsumerWidget {
                 for (final r in grouped.today)
                   _buildTile(context, ref, r, todayStr),
               ],
+            ],
+            if (habits.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              _TodayHabitStrip(
+                todayStr: todayStr,
+                weekdayCode: _weekdayCode(now.weekday),
+                habits: habits,
+                entryByHabit: entryByHabit,
+                allEntries: entries,
+              ),
             ],
           ],
         );

@@ -7,14 +7,9 @@ import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.embedding.engine.dart.DartExecutor
 
 class WeightEntryActivity : FlutterActivity() {
-    companion object {
-        private const val ENGINE_ID = "tasks_weight_engine"
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         val prefs = HomeWidgetPlugin.getData(this)
         prefs.edit()
@@ -30,19 +25,13 @@ class WeightEntryActivity : FlutterActivity() {
     }
 
     override fun provideFlutterEngine(context: Context): FlutterEngine {
-        val cache = FlutterEngineCache.getInstance()
-        val existing = cache.get(ENGINE_ID)
-        if (existing != null) {
-            return existing
-        }
         val engine = FlutterEngine(context.applicationContext)
         val bundlePath = FlutterInjector.instance().flutterLoader().findAppBundlePath()
         engine.dartExecutor.executeDartEntrypoint(
             DartExecutor.DartEntrypoint(bundlePath, "weightMain"),
         )
-        cache.put(ENGINE_ID, engine)
         return engine
     }
 
-    override fun shouldDestroyEngineWithHost(): Boolean = false
+    override fun shouldDestroyEngineWithHost(): Boolean = true
 }

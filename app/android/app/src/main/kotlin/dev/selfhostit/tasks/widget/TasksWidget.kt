@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Build
+import androidx.core.graphics.ColorUtils
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
@@ -323,7 +324,7 @@ class TasksWidget : GlanceAppWidget() {
                 modifier = GlanceModifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(GlanceTheme.colors.outline),
+                    .background(GlanceTheme.colors.surfaceVariant),
             ) {}
             Spacer(modifier = GlanceModifier.height(8.dp))
             if (state.reminders.isEmpty()) {
@@ -476,32 +477,68 @@ class TasksWidget : GlanceAppWidget() {
                         .clickable(clickAction),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(
-                        modifier = GlanceModifier
-                            .size(40.dp)
-                            .background(
-                                if (h.done) {
-                                    GlanceTheme.colors.primaryContainer
-                                } else {
-                                    GlanceTheme.colors.surfaceVariant
-                                },
+                    if (h.done) {
+                        Box(
+                            modifier = GlanceModifier
+                                .size(40.dp)
+                                .background(GlanceTheme.colors.primary)
+                                .cornerRadius(20.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = h.displayValue,
+                                style = TextStyle(
+                                    color = GlanceTheme.colors.onPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                maxLines = 1,
                             )
-                            .cornerRadius(20.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = h.displayValue,
-                            style = TextStyle(
-                                color = if (h.done) {
-                                    GlanceTheme.colors.onPrimaryContainer
-                                } else {
-                                    GlanceTheme.colors.onSurfaceVariant
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                            maxLines = 1,
-                        )
+                        }
+                    } else if (h.skipped) {
+                        Box(
+                            modifier = GlanceModifier
+                                .size(40.dp)
+                                .cornerRadius(20.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "–",
+                                style = TextStyle(
+                                    color = GlanceTheme.colors.onSurfaceVariant,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                maxLines = 1,
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = GlanceModifier
+                                .size(40.dp)
+                                .background(GlanceTheme.colors.outline)
+                                .cornerRadius(20.dp)
+                                .padding(1.5.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = GlanceModifier
+                                    .fillMaxSize()
+                                    .background(GlanceTheme.colors.surface)
+                                    .cornerRadius(18.5.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = h.displayValue,
+                                    style = TextStyle(
+                                        color = GlanceTheme.colors.onSurface,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     }
                     Text(
                         text = h.name,
@@ -600,8 +637,14 @@ class TasksWidget : GlanceAppWidget() {
         val density = context.resources.displayMetrics.density
         val sizePx = (sizeDp * density).toInt().coerceAtLeast(48)
         val strokePx = 4f * density
+        val bgColor = GlanceTheme.colors.surface.getColor(context).toArgb()
         val trackColor = GlanceTheme.colors.surfaceVariant.getColor(context).toArgb()
-        val arcColor = GlanceTheme.colors.primary.getColor(context).toArgb()
+        val rawArc = GlanceTheme.colors.primary.getColor(context).toArgb()
+        val arcColor = if (ColorUtils.calculateContrast(rawArc, bgColor) >= 3.0) {
+            rawArc
+        } else {
+            GlanceTheme.colors.onSurface.getColor(context).toArgb()
+        }
         val bitmap = drawProgressRingBitmap(done, total, sizePx, strokePx, trackColor, arcColor)
 
         Box(
