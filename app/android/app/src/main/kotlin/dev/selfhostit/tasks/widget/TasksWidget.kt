@@ -126,7 +126,11 @@ data class WidgetState(
                     )
                 }
             }
-            val staleRaw = obj.optString("stale_label", "")
+            val staleLabel = if (obj.isNull("stale_label")) {
+                null
+            } else {
+                obj.optString("stale_label", "").ifBlank { null }
+            }
             return WidgetState(
                 configured = obj.optBoolean("configured", false),
                 dateLabel = obj.optString("date_label", "Today"),
@@ -134,7 +138,7 @@ data class WidgetState(
                 habitsTotal = obj.optInt("habits_total", 0),
                 allHabitsDone = obj.optBoolean("all_habits_done", false),
                 summaryLabel = obj.optString("summary_label", "0 left"),
-                staleLabel = staleRaw.ifBlank { null },
+                staleLabel = staleLabel,
                 habits = habits,
                 reminders = reminders,
             )

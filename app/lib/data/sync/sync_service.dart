@@ -1,6 +1,8 @@
 import '../../domain/sync/merge.dart';
 import '../db/app_database.dart';
+import '../notifications/notification_service.dart';
 import '../settings/app_settings.dart';
+import '../widget/widget_bridge.dart';
 import 'sync_client.dart';
 
 /// Coordinates local Drift state, credentials, and HTTP sync with backoff.
@@ -53,6 +55,20 @@ class SyncService {
       await db.setMeta('next_retry_at', '0');
       await db.deleteMeta('last_sync_error');
       await db.deleteMeta('auth_error');
+      try {
+        await WidgetBridge.pushSnapshot(db: db, settings: settings, now: now);
+      } on Object {
+        // Ignored in tests or isolates without HomeWidget channel.
+      }
+      try {
+        await NotificationService().rebuildAlarms(
+          db: db,
+          settingsStore: settings,
+          now: now,
+        );
+      } on Object {
+        // Ignored in tests or isolates without notification channel.
+      }
       return result;
     }
 
