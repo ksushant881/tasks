@@ -1,0 +1,91 @@
+import 'package:tasks/domain/sync/models.dart';
+import 'package:tasks/domain/widget/widget_snapshot.dart';
+import 'package:test/test.dart';
+
+void main() {
+  final now = DateTime(2026, 12, 18, 14, 0); // Friday
+
+  test('builds widget snapshot with habits, overdue, today, and tomorrow', () {
+    final snap = buildWidgetSnapshot(
+      now: now,
+      configured: true,
+      reminders: const [
+        Reminder(
+          id: 'r1',
+          title: 'Pay electricity bill',
+          dueDate: '2026-12-17',
+          updatedAt: 100,
+        ),
+        Reminder(
+          id: 'r2',
+          title: 'Call bank',
+          dueDate: '2026-12-18',
+          remindTime: '17:00',
+          updatedAt: 100,
+        ),
+        Reminder(
+          id: 'r3',
+          title: 'Weekly review',
+          dueDate: '2026-12-19',
+          updatedAt: 100,
+        ),
+      ],
+      habits: const [
+        Habit(
+          id: 'gym',
+          name: 'Gym',
+          kind: 'check',
+          position: 0,
+          updatedAt: 100,
+        ),
+        Habit(
+          id: 'weight-kg',
+          name: 'Weight (kg)',
+          kind: 'number',
+          position: 1,
+          updatedAt: 100,
+        ),
+      ],
+      entries: const [
+        HabitEntry(
+          date: '2026-12-18',
+          habitId: 'gym',
+          value: 'x',
+          updatedAt: 100,
+        ),
+        HabitEntry(
+          date: '2026-12-18',
+          habitId: 'weight-kg',
+          value: '71.45',
+          updatedAt: 100,
+        ),
+      ],
+    );
+
+    expect(snap.dateLabel, equals('Friday, 18 Dec'));
+    expect(snap.habitsDone, equals(2));
+    expect(snap.habitsTotal, equals(2));
+    expect(snap.allHabitsDone, isTrue);
+    expect(snap.summaryLabel, equals('2 left · 1 overdue'));
+    expect(
+      snap.reminders.map((r) => r.badge),
+      equals(['Overdue', '17:00', 'Sat']),
+    );
+    expect(snap.habits[1].displayValue, equals('71.5'));
+  });
+
+  test('flags stale sync older than 1 day with singular/plural', () {
+    final twoDaysAgo = now
+        .subtract(const Duration(days: 2, hours: 1))
+        .millisecondsSinceEpoch;
+    final snap = buildWidgetSnapshot(
+      now: now,
+      configured: true,
+      reminders: const [],
+      habits: const [],
+      entries: const [],
+      lastSyncAtMs: twoDaysAgo,
+    );
+    expect(snap.staleLabel, equals('Synced 2 days ago'));
+  });
+}

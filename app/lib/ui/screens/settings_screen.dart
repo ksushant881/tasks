@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/widget/widget_bridge.dart';
 import '../providers.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/snackbar_helper.dart';
@@ -215,6 +216,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               },
             ),
             const Divider(height: 32),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Add widget to home screen'),
+              subtitle: const Text('Pin the Tasks widget on your launcher'),
+              trailing: const Icon(Icons.widgets_outlined),
+              onTap: () async {
+                await WidgetBridge.requestPinWidget();
+                if (!context.mounted) return;
+                showAppSnackBar(context, 'Widget pin requested');
+              },
+            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Open-source licences'),

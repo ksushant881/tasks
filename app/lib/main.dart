@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data/sync/background_sync.dart';
+import 'data/widget/widget_bridge.dart';
 import 'ui/home_shell.dart';
 import 'ui/theme/app_theme.dart';
 
@@ -20,6 +21,7 @@ void registerAppLicenses() {
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerAppLicenses();
+  await WidgetBridge.initialize();
   final bg = BackgroundSyncScheduler();
   await bg.initialize();
   await bg.triggerImmediateSync();
