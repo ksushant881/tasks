@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/notifications/notification_service.dart';
+import '../../data/widget/widget_bridge.dart';
 import '../../domain/dateparse/date_parser.dart';
 import '../../domain/reminders/reminder_groups.dart';
 import '../clock_provider.dart';
@@ -96,6 +98,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     if (parsed.title.isEmpty || _saving) return;
     final repo = ref.read(repositoryProvider);
     final bg = ref.read(backgroundSyncProvider);
+    final db = ref.read(databaseProvider);
+    final settings = ref.read(settingsStoreProvider);
+    final clock = ref.read(clockProvider);
     setState(() => _saving = true);
 
     await repo.createReminder(
@@ -104,9 +109,15 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
       remindTime: time,
     );
     try {
+      await WidgetBridge.pushSnapshot(db: db, settings: settings, now: clock);
+      await NotificationService().rebuildAlarms(
+        db: db,
+        settingsStore: settings,
+        now: clock,
+      );
       await bg.triggerImmediateSync();
-    } on Exception {
-      // WorkManager is unavailable in unit/widget test bindings.
+    } on Object {
+      // WorkManager/platform channels unavailable in unit/widget test bindings.
     }
     if (!mounted) return;
     widget.onSaved?.call();

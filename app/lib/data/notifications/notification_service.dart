@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -9,6 +10,7 @@ import '../db/app_database.dart';
 import '../repositories/tasks_repository.dart';
 import '../settings/app_settings.dart';
 import '../sync/background_sync.dart';
+import '../widget/widget_bridge.dart';
 
 const String reminderChannelId = 'tasks_reminders';
 const String nudgeChannelId = 'tasks_nudges';
@@ -24,63 +26,120 @@ const String actionWeightReply = 'weight_reply';
 Future<void> onBackgroundNotificationResponse(
   NotificationResponse details,
 ) async {
+  WidgetsFlutterBinding.ensureInitialized();
   await handleNotificationAction(details);
 }
 
 /// Processes notification action buttons (Done, Snooze 1 h, Tomorrow, Weight reply).
-Future<void> handleNotificationAction(NotificationResponse details) async {
+Future<bool> handleNotificationAction(
+  NotificationResponse details, {
+  AppDatabase? db,
+  DateTime Function()? now,
+  Future<void> Function()? onPushWidget,
+  Future<void> Function()? onQueueSync,
+  Future<void> Function()? onRebuildAlarms,
+}) async {
   final payload = details.payload;
   final actionId = details.actionId;
-  if (actionId == null || actionId.isEmpty) return;
+  if (actionId == null || actionId.isEmpty) return false;
 
-  final db = AppDatabase(openAppDatabase());
+  final ownsDb = db == null;
+  final database = db ?? AppDatabase(openAppDatabase());
+  final clock = now ?? systemNow;
+  var changed = false;
   try {
-    final now = systemNow();
-    final repo = TasksRepository(db: db, now: () => now);
+    final current = clock();
+    final repo = TasksRepository(db: database, now: () => current);
 
     if (actionId == actionWeightReply && details.input != null) {
       final parsed = double.tryParse(details.input!.trim());
       if (parsed != null && parsed >= 0 && parsed <= 500) {
-        final habits = await db.getAllHabits();
+        final habits = await database.getAllHabits();
         final weightHabit = habits.where((h) => h.kind == 'number').firstOrNull;
         if (weightHabit != null) {
           await repo.setHabitValue(
-            date: formatIsoDate(now),
+            date: formatIsoDate(current),
             habitId: weightHabit.id,
             value: parsed.toStringAsFixed(2),
           );
+          changed = true;
         }
       }
     } else if (payload != null && payload.startsWith('reminder:')) {
       final id = payload.substring('reminder:'.length);
-      final all = await db.getAllReminders();
+      final all = await database.getAllReminders();
       final target = all.where((r) => r.id == id).firstOrNull;
       if (target != null) {
         if (actionId == actionDone) {
-          await repo.toggleComplete(target);
+          if (target.completedAt == null) {
+            await repo.updateReminder(
+              target.copyWith(completedAt: current.millisecondsSinceEpoch),
+            );
+            changed = true;
+          }
         } else if (actionId == actionSnooze1h) {
-          final snoozed = now.add(const Duration(hours: 1));
+          final snoozed = current.add(const Duration(hours: 1));
           final hhmm =
               '${snoozed.hour.toString().padLeft(2, '0')}:${snoozed.minute.toString().padLeft(2, '0')}';
           await repo.updateReminder(
             target.copyWith(dueDate: formatIsoDate(snoozed), remindTime: hhmm),
           );
+          changed = true;
         } else if (actionId == actionTomorrow) {
-          final tmr = now.add(const Duration(days: 1));
+          final tmr = current.add(const Duration(days: 1));
           await repo.updateReminder(
             target.copyWith(dueDate: formatIsoDate(tmr)),
           );
+          changed = true;
         }
       }
     }
 
+    if (!changed) return false;
+
+    final settings = AppSettingsStore(database);
     try {
-      await BackgroundSyncScheduler().triggerImmediateSync();
-    } on Exception {
+      if (onPushWidget != null) {
+        await onPushWidget();
+      } else {
+        await WidgetBridge.pushSnapshot(
+          db: database,
+          settings: settings,
+          now: clock,
+        );
+      }
+    } on Object {
+      // Ignored in tests or isolates without HomeWidget channel.
+    }
+
+    try {
+      if (onRebuildAlarms != null) {
+        await onRebuildAlarms();
+      } else {
+        await NotificationService().rebuildAlarms(
+          db: database,
+          settingsStore: settings,
+          now: clock,
+        );
+      }
+    } on Object {
+      // Ignored in tests or isolates without notification channel.
+    }
+
+    try {
+      if (onQueueSync != null) {
+        await onQueueSync();
+      } else {
+        await BackgroundSyncScheduler().triggerImmediateSync();
+      }
+    } on Object {
       // Ignore if workmanager is not initialized in background isolate.
     }
+    return true;
   } finally {
-    await db.close();
+    if (ownsDb) {
+      await database.close();
+    }
   }
 }
 

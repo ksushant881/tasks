@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/notifications/notification_service.dart';
+import '../../data/widget/widget_bridge.dart';
 import '../../domain/reminders/reminder_groups.dart';
 import '../../domain/sync/models.dart';
 import '../clock_provider.dart';
@@ -45,6 +47,9 @@ class _EditReminderScreenState extends ConsumerState<EditReminderScreen> {
     if (title.isEmpty || _saving) return;
     final repo = ref.read(repositoryProvider);
     final bg = ref.read(backgroundSyncProvider);
+    final db = ref.read(databaseProvider);
+    final settings = ref.read(settingsStoreProvider);
+    final clock = ref.read(clockProvider);
     setState(() => _saving = true);
 
     await repo.updateReminder(
@@ -58,8 +63,14 @@ class _EditReminderScreenState extends ConsumerState<EditReminderScreen> {
       ),
     );
     try {
+      await WidgetBridge.pushSnapshot(db: db, settings: settings, now: clock);
+      await NotificationService().rebuildAlarms(
+        db: db,
+        settingsStore: settings,
+        now: clock,
+      );
       await bg.triggerImmediateSync();
-    } on Exception {
+    } on Object {
       // Ignored in widget tests.
     }
     if (!mounted) return;
@@ -69,10 +80,19 @@ class _EditReminderScreenState extends ConsumerState<EditReminderScreen> {
   Future<void> _delete() async {
     final repo = ref.read(repositoryProvider);
     final bg = ref.read(backgroundSyncProvider);
+    final db = ref.read(databaseProvider);
+    final settings = ref.read(settingsStoreProvider);
+    final clock = ref.read(clockProvider);
     await repo.softDelete(widget.reminder);
     try {
+      await WidgetBridge.pushSnapshot(db: db, settings: settings, now: clock);
+      await NotificationService().rebuildAlarms(
+        db: db,
+        settingsStore: settings,
+        now: clock,
+      );
       await bg.triggerImmediateSync();
-    } on Exception {
+    } on Object {
       // Ignored in widget tests.
     }
     if (!mounted) return;

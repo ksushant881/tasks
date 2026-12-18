@@ -1,4 +1,10 @@
+import 'dart:async';
+
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
+// Needed to adapt dynamic_color's Flutter ColorScheme to material_ui.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as m;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
@@ -6,7 +12,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/clock.dart';
 import 'data/db/app_database.dart';
+import 'data/notifications/notification_service.dart';
 import 'data/repositories/tasks_repository.dart';
+import 'data/settings/app_settings.dart';
 import 'data/sync/background_sync.dart';
 import 'data/widget/widget_bridge.dart';
 import 'domain/reminders/reminder_groups.dart';
@@ -26,6 +34,21 @@ void registerAppLicenses() {
   });
 }
 
+Future<void> _rebuildAlarmsOnStart() async {
+  final db = AppDatabase(openAppDatabase());
+  try {
+    await NotificationService().rebuildAlarms(
+      db: db,
+      settingsStore: AppSettingsStore(db),
+      now: systemNow,
+    );
+  } on Object {
+    // Ignore platform/permission errors during early startup.
+  } finally {
+    await db.close();
+  }
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerAppLicenses();
@@ -33,6 +56,7 @@ Future<void> main() async {
   final bg = BackgroundSyncScheduler();
   await bg.initialize();
   await bg.triggerImmediateSync();
+  unawaited(_rebuildAlarmsOnStart());
   runApp(const ProviderScope(child: TasksApp()));
 }
 
@@ -41,7 +65,6 @@ Future<void> main() async {
 Future<void> quickAddMain() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerAppLicenses();
-  await WidgetBridge.initialize();
   runApp(const ProviderScope(child: _QuickAddOverlayApp()));
 }
 
@@ -50,7 +73,6 @@ Future<void> quickAddMain() async {
 Future<void> weightMain() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerAppLicenses();
-  await WidgetBridge.initialize();
   final habitId =
       await HomeWidget.getWidgetData<String>('overlay_habit_id') ?? 'weight-kg';
   final habitName =
@@ -84,17 +106,29 @@ Future<void> weightMain() async {
   );
 }
 
+ColorScheme? _toAppScheme(m.ColorScheme? dynamicScheme) {
+  if (dynamicScheme == null) return null;
+  return ColorScheme.fromSeed(
+    seedColor: dynamicScheme.primary,
+    brightness: dynamicScheme.brightness,
+  );
+}
+
 /// Root widget for the Tasks application.
 class TasksApp extends StatelessWidget {
   const TasksApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Tasks',
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      home: const HomeShell(),
+    return DynamicColorBuilder(
+      builder: (lightDynamic, darkDynamic) {
+        return MaterialApp(
+          title: 'Tasks',
+          theme: AppTheme.light(dynamicScheme: _toAppScheme(lightDynamic)),
+          darkTheme: AppTheme.dark(dynamicScheme: _toAppScheme(darkDynamic)),
+          home: const HomeShell(),
+        );
+      },
     );
   }
 }
@@ -104,11 +138,15 @@ class _QuickAddOverlayApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      home: const _QuickAddOverlayHost(),
+    return DynamicColorBuilder(
+      builder: (lightDynamic, darkDynamic) {
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(dynamicScheme: _toAppScheme(lightDynamic)),
+          darkTheme: AppTheme.dark(dynamicScheme: _toAppScheme(darkDynamic)),
+          home: const _QuickAddOverlayHost(),
+        );
+      },
     );
   }
 }
@@ -138,6 +176,15 @@ class _QuickAddOverlayHostState extends ConsumerState<_QuickAddOverlayHost> {
               settings: settings,
               now: systemNow,
             );
+            try {
+              await NotificationService().rebuildAlarms(
+                db: db,
+                settingsStore: settings,
+                now: systemNow,
+              );
+            } on Object {
+              // Ignored if notification permission/channel unavailable.
+            }
           },
         ),
       );
@@ -166,16 +213,20 @@ class _WeightOverlayApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
-      home: _WeightOverlayHost(
-        habitId: habitId,
-        habitName: habitName,
-        initialValue: initialValue,
-        recentValues: recentValues,
-      ),
+    return DynamicColorBuilder(
+      builder: (lightDynamic, darkDynamic) {
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.light(dynamicScheme: _toAppScheme(lightDynamic)),
+          darkTheme: AppTheme.dark(dynamicScheme: _toAppScheme(darkDynamic)),
+          home: _WeightOverlayHost(
+            habitId: habitId,
+            habitName: habitName,
+            initialValue: initialValue,
+            recentValues: recentValues,
+          ),
+        );
+      },
     );
   }
 }
