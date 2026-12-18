@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"container/list"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -25,13 +26,21 @@ type DeviceEntry struct {
 	Hash   [32]byte
 }
 
+type failureEntry struct {
+	ip    string
+	times []time.Time
+	elem  *list.Element
+}
+
 // Verifier authenticates bearer tokens and tracks per-IP auth failures.
 type Verifier struct {
 	entries []DeviceEntry
 
-	mu       sync.Mutex
-	failures map[string][]time.Time
-	nowFunc  func() time.Time
+	mu        sync.Mutex
+	failures  map[string]*failureEntry
+	order     *list.List
+	lastSweep time.Time
+	nowFunc   func() time.Time
 }
 
 // ParseTokenHashes parses "device:sha256hex,..." into a Verifier.
@@ -75,7 +84,8 @@ func ParseTokenHashes(raw string) (*Verifier, error) {
 
 	return &Verifier{
 		entries:  entries,
-		failures: make(map[string][]time.Time),
+		failures: make(map[string]*failureEntry),
+		order:    list.New(),
 		nowFunc:  time.Now,
 	}, nil
 }
@@ -116,6 +126,8 @@ func (v *Verifier) Authenticate(token string) (string, bool) {
 const (
 	failureWindow = time.Minute
 	maxFailures   = 10
+	maxFailureIPs = 10000
+	sweepInterval = time.Minute
 )
 
 // IsRateLimited reports whether ip has reached the failure threshold in the last minute.
@@ -132,24 +144,62 @@ func (v *Verifier) RecordFailure(ip string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	now := v.nowFunc()
+
+	if now.Sub(v.lastSweep) >= sweepInterval {
+		v.sweepExpiredLocked(now)
+	}
+
 	recent := v.pruneLocked(ip, now)
-	v.failures[ip] = append(recent, now)
+	if entry, ok := v.failures[ip]; ok {
+		entry.times = append(recent, now)
+		v.order.MoveToBack(entry.elem)
+		return
+	}
+
+	if len(v.failures) >= maxFailureIPs {
+		v.evictOldestLocked()
+	}
+
+	entry := &failureEntry{ip: ip, times: append(recent, now)}
+	entry.elem = v.order.PushBack(entry)
+	v.failures[ip] = entry
+}
+
+func (v *Verifier) sweepExpiredLocked(now time.Time) {
+	for k := range v.failures {
+		v.pruneLocked(k, now)
+	}
+	v.lastSweep = now
+}
+
+func (v *Verifier) evictOldestLocked() {
+	front := v.order.Front()
+	if front == nil {
+		return
+	}
+	entry := front.Value.(*failureEntry)
+	v.order.Remove(front)
+	delete(v.failures, entry.ip)
 }
 
 func (v *Verifier) pruneLocked(ip string, now time.Time) []time.Time {
+	entry, ok := v.failures[ip]
+	if !ok {
+		return nil
+	}
 	cutoff := now.Add(-failureWindow)
-	times := v.failures[ip]
-	kept := times[:0]
-	for _, t := range times {
+	kept := entry.times[:0]
+	for _, t := range entry.times {
 		if t.After(cutoff) {
 			kept = append(kept, t)
 		}
 	}
 	if len(kept) == 0 {
+		v.order.Remove(entry.elem)
 		delete(v.failures, ip)
 		return nil
 	}
-	v.failures[ip] = kept
+	entry.times = kept
 	return kept
 }
 

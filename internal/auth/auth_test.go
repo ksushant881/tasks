@@ -87,3 +87,34 @@ func TestClientIP(t *testing.T) {
 		t.Fatalf("expected CF-Connecting-IP, got %q", got)
 	}
 }
+
+func TestFailuresMapBounded(t *testing.T) {
+	sum := sha256.Sum256([]byte("secret-test-token"))
+	v, err := ParseTokenHashes(fmt.Sprintf("phone:%s", hex.EncodeToString(sum[:])))
+	if err != nil {
+		t.Fatalf("ParseTokenHashes: %v", err)
+	}
+
+	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	v.nowFunc = func() time.Time { return now }
+
+	for i := 0; i < 200000; i++ {
+		ip := fmt.Sprintf("10.%d.%d.%d", (i>>16)&0xff, (i>>8)&0xff, i&0xff)
+		v.RecordFailure(ip)
+	}
+
+	v.mu.Lock()
+	mapSize := len(v.failures)
+	v.mu.Unlock()
+	if mapSize > maxFailureIPs {
+		t.Fatalf("failures map grew to %d, exceeds cap %d", mapSize, maxFailureIPs)
+	}
+
+	realIP := "198.51.100.42"
+	for i := 0; i < 10; i++ {
+		v.RecordFailure(realIP)
+	}
+	if !v.IsRateLimited(realIP) {
+		t.Fatalf("expected real IP to be rate limited after 10 failures")
+	}
+}
