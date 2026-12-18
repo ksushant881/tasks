@@ -55,11 +55,11 @@
         </receiver>
         <activity
             android:name=".widget.QuickAddActivity"
-            android:exported="false"
+            android:exported="true"
             android:theme="@style/Theme.Tasks.Translucent" />
         <activity
             android:name=".widget.WeightEntryActivity"
-            android:exported="false"
+            android:exported="true"
             android:theme="@style/Theme.Tasks.Translucent" />
         <receiver
             android:name=".widget.TasksWidgetReceiver"
