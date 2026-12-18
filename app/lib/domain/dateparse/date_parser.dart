@@ -35,6 +35,16 @@ class _TimeMatch {
   final _Span span;
 }
 
+const Set<String> _fullWeekdays = {
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+  'sunday',
+};
+
 const Map<String, int> _weekdays = {
   'monday': DateTime.monday,
   'mon': DateTime.monday,
@@ -93,6 +103,10 @@ final _reToday = RegExp(r'\btoday\b', caseSensitive: false);
 final _reTonight = RegExp(r'\btonight\b', caseSensitive: false);
 final _reDayAfter = RegExp(r'\bday\s+after\s+tomorrow\b', caseSensitive: false);
 final _reTomorrow = RegExp(r'\b(?:tomorrow|tmrw|tmr)\b', caseSensitive: false);
+final _reInTimeSpan = RegExp(
+  r'\bin\s+(half\s+an\s+hour|(?:a|an|\d+)\s+(?:minutes?|mins?|hours?|hrs?))\b',
+  caseSensitive: false,
+);
 final _reInRelative = RegExp(
   r'\bin\s+(a|an|\d+)\s+(days?|weeks?|months?|years?)\b',
   caseSensitive: false,
@@ -101,7 +115,15 @@ final _reNextWeek = RegExp(r'\bnext\s+week\b', caseSensitive: false);
 final _reNextMonth = RegExp(r'\bnext\s+month\b', caseSensitive: false);
 final _reWeekend = RegExp(r'\b(?:this\s+)?weekend\b', caseSensitive: false);
 final _reWeekday = RegExp(
-  r'\b(?:(?:this|next)\s+)?(monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat|sunday|sun)\b',
+  r'\b(?:(this|next)\s+)?(monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat|sunday|sun)\b',
+  caseSensitive: false,
+);
+final _rePrecededByPrep = RegExp(
+  r'(?:^|\s)(?:on|by|until)\s+$',
+  caseSensitive: false,
+);
+final _reFollowedByTime = RegExp(
+  r'^\s+(?:at\s+)?(?:\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{1,2}:\d{2}|morning|afternoon|evening|night)\b',
   caseSensitive: false,
 );
 final _reIsoDate = RegExp(r'\b(\d{4})-(\d{2})-(\d{2})\b');
@@ -141,7 +163,7 @@ final _reLeadingPrep = RegExp(
 /// `YYYY-MM-DD` due date, and optional `HH:MM` remind time.
 ParseResult parseDate(String text, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
-  final dateMatch = _matchDate(text, today);
+  final dateMatch = _matchDate(text, today, now);
   final timeMatch = _matchTime(
     text,
     exclude: dateMatch?.span,
@@ -222,7 +244,7 @@ _Span _expandPrep(String text, _Span span) {
   return _Span(start, span.end);
 }
 
-_DateMatch? _matchDate(String text, DateTime today) {
+_DateMatch? _matchDate(String text, DateTime today, DateTime now) {
   final iso = _reIsoDate.firstMatch(text);
   if (iso != null) {
     final y = int.parse(iso.group(1)!);
@@ -234,10 +256,11 @@ _DateMatch? _matchDate(String text, DateTime today) {
     }
   }
 
-  final sd = _reSlashDotDate.firstMatch(text);
-  if (sd != null) {
-    final d = int.parse(sd.group(1)!);
-    final m = int.parse(sd.group(2)!);
+  for (final sd in _reSlashDotDate.allMatches(text)) {
+    final dStr = sd.group(1)!;
+    final mStr = sd.group(2)!;
+    final d = int.parse(dStr);
+    final m = int.parse(mStr);
     final yStr = sd.group(3);
     if (yStr != null) {
       final dt = _validDate(int.parse(yStr), m, d);
@@ -245,6 +268,11 @@ _DateMatch? _matchDate(String text, DateTime today) {
         return _DateMatch(dt, _Span(sd.start, sd.end));
       }
     } else {
+      final twoDigitBoth = dStr.length == 2 && mStr.length == 2;
+      final afterPrep = _rePrecededByPrep.hasMatch(text.substring(0, sd.start));
+      if (!twoDigitBoth && !afterPrep) {
+        continue;
+      }
       final dt = _nextOccurrenceOfMonthDay(today, m, d);
       if (dt != null) {
         return _DateMatch(dt, _Span(sd.start, sd.end));
@@ -269,6 +297,35 @@ _DateMatch? _matchDate(String text, DateTime today) {
     final dt = _nextOccurrenceOfMonthDay(today, m, d);
     if (dt != null) {
       return _DateMatch(dt, _Span(md.start, md.end));
+    }
+  }
+
+  final timeSpan = _reInTimeSpan.firstMatch(text);
+  if (timeSpan != null) {
+    final phrase = timeSpan.group(1)!.toLowerCase();
+    int? addMinutes;
+    if (phrase.startsWith('half')) {
+      addMinutes = 30;
+    } else {
+      final parts = phrase.split(RegExp(r'\s+'));
+      final rawCount = parts[0];
+      final n = (rawCount == 'a' || rawCount == 'an') ? 1 : int.parse(rawCount);
+      if (n >= 1) {
+        final unit = parts[1];
+        addMinutes = unit.startsWith('h') ? n * 60 : n;
+      }
+    }
+    if (addMinutes != null) {
+      final rawTarget = now.add(Duration(minutes: addMinutes));
+      final rem = rawTarget.minute % 5;
+      final rounded = rem == 0
+          ? rawTarget
+          : rawTarget.add(Duration(minutes: 5 - rem));
+      return _DateMatch(
+        DateTime(rounded.year, rounded.month, rounded.day),
+        _Span(timeSpan.start, timeSpan.end),
+        impliedTime: _formatTime(rounded.hour, rounded.minute),
+      );
     }
   }
 
@@ -346,9 +403,20 @@ _DateMatch? _matchDate(String text, DateTime today) {
     );
   }
 
-  final wd = _reWeekday.firstMatch(text);
-  if (wd != null) {
-    final target = _weekdays[wd.group(1)!.toLowerCase()]!;
+  for (final wd in _reWeekday.allMatches(text)) {
+    final mod = wd.group(1);
+    final word = wd.group(2)!.toLowerCase();
+    final isFull = _fullWeekdays.contains(word);
+    if (!isFull) {
+      final afterMod = mod != null;
+      final afterPrep = _rePrecededByPrep.hasMatch(text.substring(0, wd.start));
+      final isLastWord = text.substring(wd.end).trim().isEmpty;
+      final beforeTime = _reFollowedByTime.hasMatch(text.substring(wd.end));
+      if (!afterMod && !afterPrep && !isLastWord && !beforeTime) {
+        continue;
+      }
+    }
+    final target = _weekdays[word]!;
     var delta = (target - today.weekday + 7) % 7;
     if (delta == 0) delta = 7;
     return _DateMatch(
