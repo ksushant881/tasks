@@ -1,0 +1,190 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/ksushant881/tasks/internal/auth"
+	"github.com/ksushant881/tasks/internal/syncmodel"
+)
+
+const maxBodyBytes = 1 << 20 // 1 MiB
+
+// SyncStore defines the persistence operations required by the HTTP handlers.
+type SyncStore interface {
+	Ping(ctx context.Context) error
+	Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Time) (syncmodel.SyncResponse, error)
+}
+
+// Server wraps the HTTP router, store, auth verifier, and logger.
+type Server struct {
+	store    SyncStore
+	verifier *auth.Verifier
+	logger   *slog.Logger
+	nowFunc  func() time.Time
+	handler  http.Handler
+}
+
+// NewServer constructs an HTTP handler with security headers, logging, panic recovery, and routes.
+func NewServer(store SyncStore, verifier *auth.Verifier, logger *slog.Logger) *Server {
+	s := &Server{
+		store:    store,
+		verifier: verifier,
+		logger:   logger,
+		nowFunc:  time.Now,
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", s.handleHealthz)
+	mux.Handle("POST /api/v1/sync", s.requireAuth(http.HandlerFunc(s.handleSync)))
+
+	s.handler = s.recoverMiddleware(s.logMiddleware(s.securityHeaders(mux)))
+	return s
+}
+
+// Handler returns the root http.Handler.
+func (s *Server) Handler() http.Handler {
+	return s.handler
+}
+
+func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
+	if err := s.store.Ping(r.Context()); err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "database unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
+	device, _ := auth.DeviceFromContext(r.Context())
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	var req syncmodel.SyncRequest
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(&req); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body exceeds 1 MiB"})
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON payload"})
+		return
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unexpected trailing JSON data"})
+		return
+	}
+
+	if err := req.Validate(); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	if len(req.Habits) > 0 && device != "vault" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only vault device may modify habits"})
+		return
+	}
+
+	resp, err := s.store.Sync(r.Context(), req, s.nowFunc())
+	if err != nil {
+		s.logger.Error("sync failed", slog.String("device", device), slog.String("error", err.Error()))
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) requireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip := auth.ClientIP(r)
+		if s.verifier.IsRateLimited(ip) {
+			w.Header().Set("Retry-After", "60")
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many failed attempts"})
+			return
+		}
+
+		header := r.Header.Get("Authorization")
+		const prefix = "Bearer "
+		if !strings.HasPrefix(header, prefix) {
+			s.verifier.RecordFailure(ip)
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			return
+		}
+		token := strings.TrimPrefix(header, prefix)
+		device, ok := s.verifier.Authenticate(token)
+		if !ok {
+			s.verifier.RecordFailure(ip)
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			return
+		}
+
+		ctx := auth.ContextWithDevice(r.Context(), device)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) recoverMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				s.logger.Error("panic recovered", slog.String("path", r.URL.Path))
+				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
+			}
+		}()
+		next.ServeHTTP(w, r)
+	})
+}
+
+type statusRecorder struct {
+	http.ResponseWriter
+	status int
+}
+
+func (sr *statusRecorder) WriteHeader(code int) {
+	sr.status = code
+	sr.ResponseWriter.WriteHeader(code)
+}
+
+func (s *Server) logMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+
+		device := ""
+		if d, ok := auth.DeviceFromContext(r.Context()); ok {
+			device = d
+		}
+		s.logger.Info("http request",
+			slog.String("method", r.Method),
+			slog.String("path", r.URL.Path),
+			slog.Int("status", rec.status),
+			slog.Int64("ms", time.Since(start).Milliseconds()),
+			slog.String("device", device),
+		)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
