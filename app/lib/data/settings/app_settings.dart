@@ -15,6 +15,7 @@ class SettingsState {
     this.lastSyncAt,
     this.lastSyncError,
     this.authError = false,
+    this.exactAlarmsDenied = false,
   });
 
   final String serverUrl;
@@ -27,6 +28,7 @@ class SettingsState {
   final int? lastSyncAt;
   final String? lastSyncError;
   final bool authError;
+  final bool exactAlarmsDenied;
 }
 
 /// Manages bearer token in Android Keystore and non-secret preferences in Drift.
@@ -95,6 +97,7 @@ class AppSettingsStore {
     final lastSyncRaw = await _db.getMeta('last_sync_at');
     final lastErr = await _db.getMeta('last_sync_error');
     final authErr = (await _db.getMeta('auth_error')) == '401';
+    final exactDenied = (await _db.getMeta('exact_alarms_denied')) == '1';
 
     return SettingsState(
       serverUrl: serverUrl,
@@ -107,6 +110,7 @@ class AppSettingsStore {
       lastSyncAt: int.tryParse(lastSyncRaw ?? ''),
       lastSyncError: lastErr,
       authError: authErr,
+      exactAlarmsDenied: exactDenied,
     );
   }
 }
