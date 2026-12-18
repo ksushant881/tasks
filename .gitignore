@@ -18,6 +18,6 @@ local.properties
 bin/
 dist/
 *.exe
-tasksd
-tasks-vault
+/tasksd
+/tasks-vault
 coverage.out
