@@ -152,7 +152,7 @@ class TasksWidget : GlanceAppWidget() {
     companion object {
         private val SMALL = DpSize(110.dp, 110.dp)
         private val MEDIUM = DpSize(250.dp, 110.dp)
-        private val LARGE = DpSize(250.dp, 220.dp)
+        private val LARGE = DpSize(250.dp, 270.dp)
     }
 
     override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM, LARGE))
@@ -205,7 +205,7 @@ class TasksWidget : GlanceAppWidget() {
 
         if (size.width < 200.dp) {
             SmallLayout(context, state, bgModifier)
-        } else if (size.height < 180.dp) {
+        } else if (size.height < 270.dp) {
             MediumLayout(context, state, bgModifier)
         } else {
             LargeLayout(context, state, bgModifier)
@@ -229,8 +229,8 @@ class TasksWidget : GlanceAppWidget() {
                 context = context,
                 done = state.habitsDone,
                 total = state.habitsTotal,
-                sizeDp = 56,
-                fontSizeSp = 15,
+                sizeDp = 48,
+                fontSizeSp = 13,
             )
             Spacer(modifier = GlanceModifier.height(8.dp))
             Text(
@@ -269,9 +269,9 @@ class TasksWidget : GlanceAppWidget() {
     ) {
         Column(modifier = modifier) {
             HeaderRow(context, state)
-            Spacer(modifier = GlanceModifier.height(8.dp))
+            Spacer(modifier = GlanceModifier.height(4.dp))
             HabitRow(context, state)
-            Spacer(modifier = GlanceModifier.height(8.dp))
+            Spacer(modifier = GlanceModifier.height(4.dp))
             if (state.reminders.isEmpty()) {
                 Text(
                     text = "Nothing due today",
@@ -281,13 +281,14 @@ class TasksWidget : GlanceAppWidget() {
                     ),
                 )
             } else {
-                val shown = state.reminders.take(2)
+                val maxShown = if (state.reminders.size > 1) 1 else 1
+                val shown = state.reminders.take(maxShown)
                 for (rem in shown) {
                     ReminderRow(context, rem)
                 }
-                if (state.reminders.size > 2) {
+                if (state.reminders.size > maxShown) {
                     Text(
-                        text = "+${state.reminders.size - 2} more",
+                        text = "+${state.reminders.size - maxShown} more",
                         style = TextStyle(
                             color = GlanceTheme.colors.primary,
                             fontSize = 12.sp,
