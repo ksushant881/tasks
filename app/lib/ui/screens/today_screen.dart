@@ -44,7 +44,7 @@ class TodayScreen extends ConsumerWidget {
         final leftCount = grouped.overdue.length + grouped.today.length;
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
           children: [
             Text(
               DateFormat('EEEE, d MMM').format(now),
@@ -83,6 +83,8 @@ class TodayScreen extends ConsumerWidget {
             ],
             if (habits.isNotEmpty) ...[
               const SizedBox(height: 16),
+              const _SectionHeader(title: 'Habits today'),
+              const SizedBox(height: 4),
               _TodayHabitStrip(
                 todayStr: todayStr,
                 weekdayCode: _weekdayCode(now.weekday),
