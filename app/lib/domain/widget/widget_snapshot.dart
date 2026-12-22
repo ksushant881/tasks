@@ -211,6 +211,16 @@ WidgetSnapshot buildWidgetSnapshot({
       ),
     );
   }
+  for (final r in grouped.noDate) {
+    widgetReminders.add(
+      WidgetReminderItem(
+        id: r.id,
+        title: r.title,
+        badge: 'No date',
+        overdue: false,
+      ),
+    );
+  }
   for (final r in grouped.upcoming) {
     if (r.dueDate == tomorrowStr) {
       widgetReminders.add(
@@ -224,7 +234,8 @@ WidgetSnapshot buildWidgetSnapshot({
     }
   }
 
-  final leftCount = grouped.overdue.length + grouped.today.length;
+  final leftCount =
+      grouped.overdue.length + grouped.today.length + grouped.noDate.length;
   final overdueCount = grouped.overdue.length;
   final summaryLabel = formatLeftSummary(
     leftCount: leftCount,

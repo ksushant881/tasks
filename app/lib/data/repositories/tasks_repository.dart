@@ -17,13 +17,15 @@ class TasksRepository {
     String notes = '',
     String? dueDate,
     String? remindTime,
+    bool someday = false,
   }) async {
     final r = Reminder(
       id: _uuid.v4(),
       title: title.trim(),
       notes: notes.trim(),
-      dueDate: dueDate,
+      dueDate: someday ? null : dueDate,
       remindTime: remindTime,
+      someday: someday,
       updatedAt: now().millisecondsSinceEpoch,
       dirty: true,
     );

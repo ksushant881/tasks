@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
@@ -18,6 +19,7 @@ import 'data/settings/app_settings.dart';
 import 'data/sync/background_sync.dart';
 import 'data/widget/widget_bridge.dart';
 import 'domain/reminders/reminder_groups.dart';
+import 'domain/sync/models.dart';
 import 'ui/home_shell.dart';
 import 'ui/providers.dart';
 import 'ui/screens/quick_add_sheet.dart';
@@ -49,10 +51,33 @@ Future<void> _rebuildAlarmsOnStart() async {
   }
 }
 
+const String _seedB64 = String.fromEnvironment('TASKS_SEED_B64');
+
+Future<void> _seedFromEnvIfPresent() async {
+  if (_seedB64.isEmpty) return;
+  final db = AppDatabase(openAppDatabase());
+  try {
+    final decoded = utf8.decode(base64Decode(_seedB64));
+    final data = jsonDecode(decoded) as Map<String, dynamic>;
+    final resp = SyncResponse.fromJson(data);
+    await db.applySyncResult(resp);
+    await db.setMeta('server_url', 'https://tasks.selfhostit.dev');
+    await AppSettingsStore(db).setToken('demo');
+    await WidgetBridge.pushSnapshot(
+      db: db,
+      settings: AppSettingsStore(db),
+      now: systemNow,
+    );
+  } finally {
+    await db.close();
+  }
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   registerAppLicenses();
   await WidgetBridge.initialize();
+  await _seedFromEnvIfPresent();
   final bg = BackgroundSyncScheduler();
   await bg.initialize();
   await bg.triggerImmediateSync();

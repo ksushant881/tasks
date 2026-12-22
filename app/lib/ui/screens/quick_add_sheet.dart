@@ -94,7 +94,12 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     });
   }
 
-  Future<void> _save(ParseResult parsed, String? dueDate, String? time) async {
+  Future<void> _save(
+    ParseResult parsed,
+    String? dueDate,
+    String? time,
+    bool isSomeday,
+  ) async {
     if (parsed.title.isEmpty || _saving) return;
     final repo = ref.read(repositoryProvider);
     final bg = ref.read(backgroundSyncProvider);
@@ -105,8 +110,9 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
 
     await repo.createReminder(
       title: parsed.title,
-      dueDate: dueDate,
-      remindTime: time,
+      dueDate: isSomeday ? null : dueDate,
+      remindTime: isSomeday ? null : time,
+      someday: isSomeday,
     );
     try {
       await WidgetBridge.pushSnapshot(db: db, settings: settings, now: clock);
@@ -132,12 +138,17 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     final remindTime = _clearedDate
         ? null
         : (_overrideTime ?? parsed.remindTime);
+    final isSomeday =
+        !_clearedDate &&
+        _overrideDueDate == null &&
+        dueDate == null &&
+        parsed.someday;
 
     _controller.highlightStart = _clearedDate ? null : parsed.matchStart;
     _controller.highlightEnd = _clearedDate ? null : parsed.matchEnd;
     _controller.highlightColor = Theme.of(context).colorScheme.primary;
 
-    final chipLabel = _formatChipLabel(dueDate, remindTime);
+    final chipLabel = _formatChipLabel(dueDate, remindTime, isSomeday);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
     return Padding(
@@ -156,7 +167,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
               hintText: 'Pay rent tomorrow at 5pm',
               floatingLabelBehavior: FloatingLabelBehavior.never,
             ),
-            onSubmitted: (_) => _save(parsed, dueDate, remindTime),
+            onSubmitted: (_) => _save(parsed, dueDate, remindTime, isSomeday),
           ),
           const SizedBox(height: 12),
           Row(
@@ -184,7 +195,7 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
               FilledButton(
                 onPressed: parsed.title.isEmpty || _saving
                     ? null
-                    : () => _save(parsed, dueDate, remindTime),
+                    : () => _save(parsed, dueDate, remindTime, isSomeday),
                 child: const Text('Save'),
               ),
             ],
@@ -194,7 +205,12 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     );
   }
 
-  String? _formatChipLabel(String? dueDate, String? remindTime) {
+  String? _formatChipLabel(
+    String? dueDate,
+    String? remindTime,
+    bool isSomeday,
+  ) {
+    if (isSomeday) return 'Someday';
     if (dueDate == null && remindTime == null) return null;
     if (dueDate == null) return remindTime;
     final dt = DateTime.tryParse(dueDate);

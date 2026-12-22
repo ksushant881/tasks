@@ -70,6 +70,21 @@ class $RemindersTable extends Reminders
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _somedayMeta = const VerificationMeta(
+    'someday',
+  );
+  @override
+  late final GeneratedColumn<bool> someday = GeneratedColumn<bool>(
+    'someday',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("someday" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _deletedMeta = const VerificationMeta(
     'deleted',
   );
@@ -127,6 +142,7 @@ class $RemindersTable extends Reminders
     dueDate,
     remindTime,
     completedAt,
+    someday,
     deleted,
     updatedAt,
     rev,
@@ -182,6 +198,12 @@ class $RemindersTable extends Reminders
           data['completed_at']!,
           _completedAtMeta,
         ),
+      );
+    }
+    if (data.containsKey('someday')) {
+      context.handle(
+        _somedayMeta,
+        someday.isAcceptableOrUnknown(data['someday']!, _somedayMeta),
       );
     }
     if (data.containsKey('deleted')) {
@@ -243,6 +265,10 @@ class $RemindersTable extends Reminders
         DriftSqlType.int,
         data['${effectivePrefix}completed_at'],
       ),
+      someday: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}someday'],
+      )!,
       deleted: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}deleted'],
@@ -275,6 +301,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
   final String? dueDate;
   final String? remindTime;
   final int? completedAt;
+  final bool someday;
   final bool deleted;
   final int updatedAt;
   final int rev;
@@ -286,6 +313,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
     this.dueDate,
     this.remindTime,
     this.completedAt,
+    required this.someday,
     required this.deleted,
     required this.updatedAt,
     required this.rev,
@@ -306,6 +334,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
     if (!nullToAbsent || completedAt != null) {
       map['completed_at'] = Variable<int>(completedAt);
     }
+    map['someday'] = Variable<bool>(someday);
     map['deleted'] = Variable<bool>(deleted);
     map['updated_at'] = Variable<int>(updatedAt);
     map['rev'] = Variable<int>(rev);
@@ -327,6 +356,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
       completedAt: completedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(completedAt),
+      someday: Value(someday),
       deleted: Value(deleted),
       updatedAt: Value(updatedAt),
       rev: Value(rev),
@@ -346,6 +376,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
       dueDate: serializer.fromJson<String?>(json['dueDate']),
       remindTime: serializer.fromJson<String?>(json['remindTime']),
       completedAt: serializer.fromJson<int?>(json['completedAt']),
+      someday: serializer.fromJson<bool>(json['someday']),
       deleted: serializer.fromJson<bool>(json['deleted']),
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
       rev: serializer.fromJson<int>(json['rev']),
@@ -362,6 +393,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
       'dueDate': serializer.toJson<String?>(dueDate),
       'remindTime': serializer.toJson<String?>(remindTime),
       'completedAt': serializer.toJson<int?>(completedAt),
+      'someday': serializer.toJson<bool>(someday),
       'deleted': serializer.toJson<bool>(deleted),
       'updatedAt': serializer.toJson<int>(updatedAt),
       'rev': serializer.toJson<int>(rev),
@@ -376,6 +408,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
     Value<String?> dueDate = const Value.absent(),
     Value<String?> remindTime = const Value.absent(),
     Value<int?> completedAt = const Value.absent(),
+    bool? someday,
     bool? deleted,
     int? updatedAt,
     int? rev,
@@ -387,6 +420,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
     dueDate: dueDate.present ? dueDate.value : this.dueDate,
     remindTime: remindTime.present ? remindTime.value : this.remindTime,
     completedAt: completedAt.present ? completedAt.value : this.completedAt,
+    someday: someday ?? this.someday,
     deleted: deleted ?? this.deleted,
     updatedAt: updatedAt ?? this.updatedAt,
     rev: rev ?? this.rev,
@@ -404,6 +438,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
       completedAt: data.completedAt.present
           ? data.completedAt.value
           : this.completedAt,
+      someday: data.someday.present ? data.someday.value : this.someday,
       deleted: data.deleted.present ? data.deleted.value : this.deleted,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       rev: data.rev.present ? data.rev.value : this.rev,
@@ -420,6 +455,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
           ..write('dueDate: $dueDate, ')
           ..write('remindTime: $remindTime, ')
           ..write('completedAt: $completedAt, ')
+          ..write('someday: $someday, ')
           ..write('deleted: $deleted, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rev: $rev, ')
@@ -436,6 +472,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
     dueDate,
     remindTime,
     completedAt,
+    someday,
     deleted,
     updatedAt,
     rev,
@@ -451,6 +488,7 @@ class ReminderRow extends DataClass implements Insertable<ReminderRow> {
           other.dueDate == this.dueDate &&
           other.remindTime == this.remindTime &&
           other.completedAt == this.completedAt &&
+          other.someday == this.someday &&
           other.deleted == this.deleted &&
           other.updatedAt == this.updatedAt &&
           other.rev == this.rev &&
@@ -464,6 +502,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
   final Value<String?> dueDate;
   final Value<String?> remindTime;
   final Value<int?> completedAt;
+  final Value<bool> someday;
   final Value<bool> deleted;
   final Value<int> updatedAt;
   final Value<int> rev;
@@ -476,6 +515,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     this.dueDate = const Value.absent(),
     this.remindTime = const Value.absent(),
     this.completedAt = const Value.absent(),
+    this.someday = const Value.absent(),
     this.deleted = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rev = const Value.absent(),
@@ -489,6 +529,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     this.dueDate = const Value.absent(),
     this.remindTime = const Value.absent(),
     this.completedAt = const Value.absent(),
+    this.someday = const Value.absent(),
     this.deleted = const Value.absent(),
     required int updatedAt,
     this.rev = const Value.absent(),
@@ -504,6 +545,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     Expression<String>? dueDate,
     Expression<String>? remindTime,
     Expression<int>? completedAt,
+    Expression<bool>? someday,
     Expression<bool>? deleted,
     Expression<int>? updatedAt,
     Expression<int>? rev,
@@ -517,6 +559,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
       if (dueDate != null) 'due_date': dueDate,
       if (remindTime != null) 'remind_time': remindTime,
       if (completedAt != null) 'completed_at': completedAt,
+      if (someday != null) 'someday': someday,
       if (deleted != null) 'deleted': deleted,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rev != null) 'rev': rev,
@@ -532,6 +575,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     Value<String?>? dueDate,
     Value<String?>? remindTime,
     Value<int?>? completedAt,
+    Value<bool>? someday,
     Value<bool>? deleted,
     Value<int>? updatedAt,
     Value<int>? rev,
@@ -545,6 +589,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
       dueDate: dueDate ?? this.dueDate,
       remindTime: remindTime ?? this.remindTime,
       completedAt: completedAt ?? this.completedAt,
+      someday: someday ?? this.someday,
       deleted: deleted ?? this.deleted,
       updatedAt: updatedAt ?? this.updatedAt,
       rev: rev ?? this.rev,
@@ -574,6 +619,9 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
     if (completedAt.present) {
       map['completed_at'] = Variable<int>(completedAt.value);
     }
+    if (someday.present) {
+      map['someday'] = Variable<bool>(someday.value);
+    }
     if (deleted.present) {
       map['deleted'] = Variable<bool>(deleted.value);
     }
@@ -601,6 +649,7 @@ class RemindersCompanion extends UpdateCompanion<ReminderRow> {
           ..write('dueDate: $dueDate, ')
           ..write('remindTime: $remindTime, ')
           ..write('completedAt: $completedAt, ')
+          ..write('someday: $someday, ')
           ..write('deleted: $deleted, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rev: $rev, ')

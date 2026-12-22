@@ -18,6 +18,7 @@ void main() {
         expect(res.title, equals(c['title']));
         expect(res.dueDate, equals(c['due_date']));
         expect(res.remindTime, equals(c['remind_time']));
+        expect(res.someday, equals((c['someday'] as bool?) ?? false));
       });
     }
   });

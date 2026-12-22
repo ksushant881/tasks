@@ -42,6 +42,7 @@ class CompleteReminderCallback : ActionCallback {
         parameters: ActionParameters,
     ) {
         val id = parameters[REMINDER_ID] ?: return
+        android.util.Log.i("TasksWidget", "CompleteReminderCallback id=$id")
         val uri = Uri.parse("tasks://complete?id=${Uri.encode(id)}")
         HomeWidgetBackgroundIntent.getBroadcast(context, uri).send()
     }
@@ -58,6 +59,7 @@ class ToggleHabitCallback : ActionCallback {
         parameters: ActionParameters,
     ) {
         val id = parameters[HABIT_ID] ?: return
+        android.util.Log.i("TasksWidget", "ToggleHabitCallback id=$id")
         val uri = Uri.parse("tasks://habit?id=${Uri.encode(id)}")
         HomeWidgetBackgroundIntent.getBroadcast(context, uri).send()
     }

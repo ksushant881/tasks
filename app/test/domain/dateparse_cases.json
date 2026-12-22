@@ -65,5 +65,7 @@
   {"now": "2026-12-18T14:00:00", "input": "call in an hour", "title": "call", "due_date": "2026-12-18", "remind_time": "15:00"},
   {"now": "2026-12-18T14:02:00", "input": "call in 7 min", "title": "call", "due_date": "2026-12-18", "remind_time": "14:10"},
   {"now": "2026-12-18T14:00:00", "input": "ping in 0 min", "title": "ping in 0 min", "due_date": null, "remind_time": null},
-  {"now": "2026-12-18T23:50:00", "input": "call in 20 min", "title": "call", "due_date": "2026-12-19", "remind_time": "00:10"}
+  {"now": "2026-12-18T23:50:00", "input": "call in 20 min", "title": "call", "due_date": "2026-12-19", "remind_time": "00:10"},
+  {"now": "2026-12-18T14:00:00", "input": "read book someday", "title": "read book", "due_date": null, "remind_time": null, "someday": true},
+  {"now": "2026-12-18T14:00:00", "input": "someday learn piano", "title": "learn piano", "due_date": null, "remind_time": null, "someday": true}
 ]

@@ -174,6 +174,19 @@ void main() {
     final created = all.firstWhere((r) => r.title == 'pay rent');
     expect(created.dueDate, equals('2026-12-19'));
     expect(created.remindTime, equals('17:00'));
+
+    expect(
+      await handleWidgetUri(
+        Uri.parse('tasks://add?title=learn%20piano%20someday'),
+        db: db,
+        now: () => now,
+      ),
+      isTrue,
+    );
+    final updatedAll = await db.getAllReminders();
+    final somedayItem = updatedAll.firstWhere((r) => r.title == 'learn piano');
+    expect(somedayItem.dueDate, isNull);
+    expect(somedayItem.someday, isTrue);
   });
 
   test('unknown host is ignored', () async {

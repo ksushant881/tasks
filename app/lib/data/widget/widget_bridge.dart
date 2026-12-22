@@ -71,6 +71,7 @@ Future<bool> handleWidgetUri(
         remindTime: (remindTime != null && remindTime.isNotEmpty)
             ? remindTime
             : null,
+        someday: parsed.someday && (dueDate == null || dueDate.isEmpty),
       );
       return true;
 

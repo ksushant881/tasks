@@ -150,12 +150,16 @@ data class WidgetState(
 class TasksWidget : GlanceAppWidget() {
 
     companion object {
-        private val SMALL = DpSize(110.dp, 110.dp)
-        private val MEDIUM = DpSize(250.dp, 110.dp)
-        private val LARGE = DpSize(250.dp, 270.dp)
+        private val SMALL = DpSize(110.dp, 100.dp)
+        private val COMPACT_4X1 = DpSize(250.dp, 48.dp)
+        private val MEDIUM_4X2 = DpSize(250.dp, 100.dp)
+        private val LARGE_4X3 = DpSize(250.dp, 200.dp)
+        private val XLARGE_4X4 = DpSize(250.dp, 300.dp)
     }
 
-    override val sizeMode = SizeMode.Responsive(setOf(SMALL, MEDIUM, LARGE))
+    override val sizeMode = SizeMode.Responsive(
+        setOf(SMALL, COMPACT_4X1, MEDIUM_4X2, LARGE_4X3, XLARGE_4X4),
+    )
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val prefs = HomeWidgetPlugin.getData(context)
@@ -205,10 +209,23 @@ class TasksWidget : GlanceAppWidget() {
 
         if (size.width < 200.dp) {
             SmallLayout(context, state, bgModifier)
-        } else if (size.height < 270.dp) {
-            MediumLayout(context, state, bgModifier)
+        } else if (size.height < 95.dp) {
+            Compact4x1Layout(context, state, bgModifier)
+        } else if (size.height < 195.dp) {
+            MediumLayout(context, state, bgModifier, showOneReminder = size.height >= 155.dp)
         } else {
             LargeLayout(context, state, bgModifier)
+        }
+    }
+
+    @Composable
+    private fun Compact4x1Layout(
+        context: Context,
+        state: WidgetState,
+        modifier: GlanceModifier,
+    ) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            HeaderRow(context, state, ringSizeDp = 36)
         }
     }
 
@@ -266,44 +283,43 @@ class TasksWidget : GlanceAppWidget() {
         context: Context,
         state: WidgetState,
         modifier: GlanceModifier,
+        showOneReminder: Boolean,
     ) {
         Column(modifier = modifier) {
-            HeaderRow(context, state)
+            HeaderRow(context, state, ringSizeDp = 40)
             Spacer(modifier = GlanceModifier.height(4.dp))
-            HabitRow(context, state)
-            Spacer(modifier = GlanceModifier.height(4.dp))
-            if (state.reminders.isEmpty()) {
-                Text(
-                    text = "Nothing due today",
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 13.sp,
-                    ),
-                )
-            } else {
-                val maxShown = if (state.reminders.size > 1) 1 else 1
-                val shown = state.reminders.take(maxShown)
-                for (rem in shown) {
-                    ReminderRow(context, rem)
-                }
-                if (state.reminders.size > maxShown) {
+            HabitRow(context, state, showLabels = false)
+            if (showOneReminder) {
+                Spacer(modifier = GlanceModifier.height(4.dp))
+                if (state.reminders.isEmpty()) {
                     Text(
-                        text = "+${state.reminders.size - maxShown} more",
+                        text = "Nothing due today",
                         style = TextStyle(
-                            color = GlanceTheme.colors.primary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
+                            color = GlanceTheme.colors.onSurfaceVariant,
+                            fontSize = 13.sp,
                         ),
                     )
+                } else {
+                    ReminderRow(context, state.reminders.first())
+                    if (state.reminders.size > 1) {
+                        Text(
+                            text = "+${state.reminders.size - 1} more",
+                            style = TextStyle(
+                                color = GlanceTheme.colors.primary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                        )
+                    }
                 }
             }
-            if (state.staleLabel != null) {
-                Spacer(modifier = GlanceModifier.height(4.dp))
+            if (state.staleLabel != null && showOneReminder) {
+                Spacer(modifier = GlanceModifier.height(2.dp))
                 Text(
                     text = state.staleLabel,
                     style = TextStyle(
                         color = GlanceTheme.colors.onSurfaceVariant,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                     ),
                 )
             }
@@ -319,7 +335,7 @@ class TasksWidget : GlanceAppWidget() {
         Column(modifier = modifier) {
             HeaderRow(context, state)
             Spacer(modifier = GlanceModifier.height(8.dp))
-            HabitRow(context, state)
+            HabitRow(context, state, showLabels = true)
             Spacer(modifier = GlanceModifier.height(8.dp))
             Box(
                 modifier = GlanceModifier
@@ -362,7 +378,7 @@ class TasksWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun HeaderRow(context: Context, state: WidgetState) {
+    private fun HeaderRow(context: Context, state: WidgetState, ringSizeDp: Int = 42) {
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -377,8 +393,8 @@ class TasksWidget : GlanceAppWidget() {
                     context = context,
                     done = state.habitsDone,
                     total = state.habitsTotal,
-                    sizeDp = 42,
-                    fontSizeSp = 12,
+                    sizeDp = ringSizeDp,
+                    fontSizeSp = if (ringSizeDp < 40) 11 else 12,
                 )
             }
             Spacer(modifier = GlanceModifier.width(8.dp))
@@ -431,7 +447,11 @@ class TasksWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun HabitRow(context: Context, state: WidgetState) {
+    private fun HabitRow(
+        context: Context,
+        state: WidgetState,
+        showLabels: Boolean = true,
+    ) {
         if (state.habits.isEmpty()) return
         if (state.allHabitsDone) {
             Box(
@@ -541,14 +561,17 @@ class TasksWidget : GlanceAppWidget() {
                             }
                         }
                     }
-                    Text(
-                        text = h.name,
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSurfaceVariant,
-                            fontSize = 10.sp,
-                        ),
-                        maxLines = 1,
-                    )
+                    if (showLabels) {
+                        val label = if (h.name.length <= 7) h.name else h.shortLabel
+                        Text(
+                            text = label,
+                            style = TextStyle(
+                                color = GlanceTheme.colors.onSurfaceVariant,
+                                fontSize = 11.sp,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

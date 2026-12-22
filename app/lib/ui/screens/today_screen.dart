@@ -40,8 +40,13 @@ class TodayScreen extends ConsumerWidget {
         };
 
         final hasReminders =
-            grouped.overdue.isNotEmpty || grouped.today.isNotEmpty;
-        final leftCount = grouped.overdue.length + grouped.today.length;
+            grouped.overdue.isNotEmpty ||
+            grouped.today.isNotEmpty ||
+            grouped.noDate.isNotEmpty;
+        final leftCount =
+            grouped.overdue.length +
+            grouped.today.length +
+            grouped.noDate.length;
 
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
@@ -78,6 +83,12 @@ class TodayScreen extends ConsumerWidget {
               if (grouped.today.isNotEmpty) ...[
                 const _SectionHeader(title: 'Today'),
                 for (final r in grouped.today)
+                  _buildTile(context, ref, r, todayStr),
+                const SizedBox(height: 12),
+              ],
+              if (grouped.noDate.isNotEmpty) ...[
+                const _SectionHeader(title: 'No date'),
+                for (final r in grouped.noDate)
                   _buildTile(context, ref, r, todayStr),
               ],
             ],

@@ -19,6 +19,7 @@ class Reminders extends Table {
   TextColumn get dueDate => text().nullable()();
   TextColumn get remindTime => text().nullable()();
   IntColumn get completedAt => integer().nullable()();
+  BoolColumn get someday => boolean().withDefault(const Constant(false))();
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
   IntColumn get updatedAt => integer()();
   IntColumn get rev => integer().withDefault(const Constant(0))();
@@ -73,7 +74,13 @@ LazyDatabase openAppDatabase() {
   return LazyDatabase(() async {
     final dir = await getApplicationDocumentsDirectory();
     final file = File('${dir.path}/tasks.db');
-    return NativeDatabase.createInBackground(file);
+    return NativeDatabase.createInBackground(
+      file,
+      setup: (rawDb) {
+        rawDb.execute('PRAGMA journal_mode = WAL;');
+        rawDb.execute('PRAGMA busy_timeout = 5000;');
+      },
+    );
   });
 }
 
@@ -83,7 +90,16 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.addColumn(reminders, reminders.someday);
+      }
+    },
+  );
 
   Future<String?> getMeta(String key) async {
     final row = await (select(
@@ -147,6 +163,7 @@ class AppDatabase extends _$AppDatabase {
         dueDate: Value(r.dueDate),
         remindTime: Value(r.remindTime),
         completedAt: Value(r.completedAt),
+        someday: Value(r.someday),
         deleted: Value(r.deleted),
         updatedAt: Value(r.updatedAt),
         rev: Value(r.rev),
@@ -270,6 +287,7 @@ class AppDatabase extends _$AppDatabase {
       dueDate: r.dueDate,
       remindTime: r.remindTime,
       completedAt: r.completedAt,
+      someday: r.someday,
       deleted: r.deleted,
       updatedAt: r.updatedAt,
       rev: r.rev,

@@ -24,6 +24,7 @@ class _EditReminderScreenState extends ConsumerState<EditReminderScreen> {
   late final TextEditingController _notesCtrl;
   String? _dueDate;
   String? _remindTime;
+  bool _someday = false;
   bool _saving = false;
 
   @override
@@ -33,6 +34,7 @@ class _EditReminderScreenState extends ConsumerState<EditReminderScreen> {
     _notesCtrl = TextEditingController(text: widget.reminder.notes);
     _dueDate = widget.reminder.dueDate;
     _remindTime = widget.reminder.remindTime;
+    _someday = widget.reminder.someday;
   }
 
   @override
@@ -56,10 +58,11 @@ class _EditReminderScreenState extends ConsumerState<EditReminderScreen> {
       widget.reminder.copyWith(
         title: title,
         notes: _notesCtrl.text.trim(),
-        dueDate: _dueDate,
-        clearDueDate: _dueDate == null,
-        remindTime: _remindTime,
-        clearRemindTime: _remindTime == null,
+        dueDate: _someday ? null : _dueDate,
+        clearDueDate: _someday || _dueDate == null,
+        remindTime: _someday ? null : _remindTime,
+        clearRemindTime: _someday || _remindTime == null,
+        someday: _someday,
       ),
     );
     try {
@@ -111,7 +114,10 @@ class _EditReminderScreenState extends ConsumerState<EditReminderScreen> {
       lastDate: DateTime(2100),
     );
     if (picked == null || !mounted) return;
-    setState(() => _dueDate = formatIsoDate(picked));
+    setState(() {
+      _dueDate = formatIsoDate(picked);
+      _someday = false;
+    });
   }
 
   Future<void> _pickTime() async {
@@ -194,6 +200,22 @@ class _EditReminderScreenState extends ConsumerState<EditReminderScreen> {
                 ),
               ],
             ],
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () {
+              setState(() {
+                _someday = !_someday;
+                if (_someday) {
+                  _dueDate = null;
+                  _remindTime = null;
+                }
+              });
+            },
+            icon: Icon(
+              _someday ? Icons.today_outlined : Icons.inbox_outlined,
+            ),
+            label: Text(_someday ? 'Move to Today' : 'Move to Someday'),
           ),
           const SizedBox(height: 24),
           FilledButton(

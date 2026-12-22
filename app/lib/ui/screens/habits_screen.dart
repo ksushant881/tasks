@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/widget/widget_bridge.dart';
 import '../../domain/reminders/reminder_groups.dart';
 import '../../domain/sync/models.dart';
 import '../clock_provider.dart';
@@ -86,16 +87,19 @@ class _TodayHabitCard extends ConsumerWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: isDone
-              ? scheme.primaryContainer
-              : scheme.surfaceContainerHighest,
-          child: Text(
-            habit.effectiveShortLabel,
-            style: TextStyle(
-              color: isDone
-                  ? scheme.onPrimaryContainer
-                  : scheme.onSurfaceVariant,
+        leading: GestureDetector(
+          onTap: () => _editShortLabel(context, ref),
+          child: CircleAvatar(
+            backgroundColor: isDone
+                ? scheme.primaryContainer
+                : scheme.surfaceContainerHighest,
+            child: Text(
+              habit.effectiveShortLabel,
+              style: TextStyle(
+                color: isDone
+                    ? scheme.onPrimaryContainer
+                    : scheme.onSurfaceVariant,
+              ),
             ),
           ),
         ),
@@ -151,6 +155,45 @@ class _TodayHabitCard extends ConsumerWidget {
         },
       ),
     );
+  }
+
+  Future<void> _editShortLabel(BuildContext context, WidgetRef ref) async {
+    final ctrl = TextEditingController(text: habit.effectiveShortLabel);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Short mark for ${habit.name}'),
+        content: TextField(
+          controller: ctrl,
+          maxLength: 3,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: '1–3 characters (leave blank for default)',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (result == null) return;
+    final db = ref.read(databaseProvider);
+    final settings = ref.read(settingsStoreProvider);
+    final clock = ref.read(clockProvider);
+    await db.setHabitShortLabel(habit.id, result.isEmpty ? null : result);
+    try {
+      await WidgetBridge.pushSnapshot(db: db, settings: settings, now: clock);
+    } on Object {
+      // Ignored in tests.
+    }
   }
 }
 

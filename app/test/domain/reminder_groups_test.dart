@@ -33,7 +33,8 @@ void main() {
         dueDate: '2026-12-20',
         updatedAt: 100,
       ),
-      const Reminder(id: '4', title: 'Someday', updatedAt: 100),
+      const Reminder(id: '4', title: 'Someday', someday: true, updatedAt: 100),
+      const Reminder(id: '8', title: 'No date', updatedAt: 100),
       Reminder(
         id: '5',
         title: 'Recent done',
@@ -57,9 +58,31 @@ void main() {
 
     expect(grouped.overdue.map((r) => r.id), equals(['1']));
     expect(grouped.today.map((r) => r.id), equals(['2']));
+    expect(grouped.noDate.map((r) => r.id), equals(['8']));
     expect(grouped.upcoming.map((r) => r.id), equals(['3']));
     expect(grouped.someday.map((r) => r.id), equals(['4']));
     expect(grouped.done.map((r) => r.id), equals(['5']));
+  });
+
+  test('Habit.effectiveShortLabel derives smart initials when unset', () {
+    const cases = {
+      'Gym': 'G',
+      'Home food only': 'HF',
+      'Water 2.5 L': 'W',
+      'AI learning': 'AI',
+      'DSA / HLD': 'DH',
+      'Reading': 'R',
+    };
+    for (final e in cases.entries) {
+      final h = Habit(
+        id: 'id',
+        name: e.key,
+        kind: 'check',
+        position: 0,
+        updatedAt: 1,
+      );
+      expect(h.effectiveShortLabel, equals(e.value), reason: e.key);
+    }
   });
 
   test('formatCount handles singular and plural', () {

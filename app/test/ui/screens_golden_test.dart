@@ -42,7 +42,12 @@ List<Override> _fixtureOverrides() {
       dueDate: '2026-12-19',
       updatedAt: 1000,
     ),
-    const Reminder(id: 'r5', title: 'Organize desk drawers', updatedAt: 1000),
+    const Reminder(
+      id: 'r5',
+      title: 'Organize desk drawers',
+      someday: true,
+      updatedAt: 1000,
+    ),
     Reminder(
       id: 'r6',
       title: 'Order groceries',

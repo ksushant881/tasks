@@ -5,6 +5,7 @@ class GroupedReminders {
   const GroupedReminders({
     required this.overdue,
     required this.today,
+    required this.noDate,
     required this.upcoming,
     required this.someday,
     required this.done,
@@ -12,6 +13,7 @@ class GroupedReminders {
 
   final List<Reminder> overdue;
   final List<Reminder> today;
+  final List<Reminder> noDate;
   final List<Reminder> upcoming;
   final List<Reminder> someday;
   final List<Reminder> done;
@@ -25,8 +27,8 @@ String formatIsoDate(DateTime d) =>
 String formatCount(int count, String singular, String plural) =>
     '$count ${count == 1 ? singular : plural}';
 
-/// Groups live [reminders] relative to [now] into overdue, today, upcoming,
-/// someday, and done (completed within the last 30 days).
+/// Groups live [reminders] relative to [now] into overdue, today, noDate,
+/// upcoming, someday, and done (completed within the last 30 days).
 GroupedReminders groupReminders(List<Reminder> reminders, DateTime now) {
   final todayStr = formatIsoDate(now);
   final cutoffMs = now
@@ -35,6 +37,7 @@ GroupedReminders groupReminders(List<Reminder> reminders, DateTime now) {
 
   final overdue = <Reminder>[];
   final today = <Reminder>[];
+  final noDate = <Reminder>[];
   final upcoming = <Reminder>[];
   final someday = <Reminder>[];
   final done = <Reminder>[];
@@ -49,7 +52,11 @@ GroupedReminders groupReminders(List<Reminder> reminders, DateTime now) {
     }
     final due = r.dueDate;
     if (due == null || due.isEmpty) {
-      someday.add(r);
+      if (r.someday) {
+        someday.add(r);
+      } else {
+        noDate.add(r);
+      }
     } else if (due.compareTo(todayStr) < 0) {
       overdue.add(r);
     } else if (due == todayStr) {
@@ -69,6 +76,7 @@ GroupedReminders groupReminders(List<Reminder> reminders, DateTime now) {
 
   overdue.sort(byDueThenTime);
   today.sort(byDueThenTime);
+  noDate.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
   upcoming.sort(byDueThenTime);
   someday.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
   done.sort((a, b) => (b.completedAt ?? 0).compareTo(a.completedAt ?? 0));
@@ -76,6 +84,7 @@ GroupedReminders groupReminders(List<Reminder> reminders, DateTime now) {
   return GroupedReminders(
     overdue: overdue,
     today: today,
+    noDate: noDate,
     upcoming: upcoming,
     someday: someday,
     done: done,

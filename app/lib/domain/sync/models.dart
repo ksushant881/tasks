@@ -7,6 +7,7 @@ class Reminder {
     this.dueDate,
     this.remindTime,
     this.completedAt,
+    this.someday = false,
     this.deleted = false,
     required this.updatedAt,
     this.rev = 0,
@@ -19,6 +20,7 @@ class Reminder {
   final String? dueDate;
   final String? remindTime;
   final int? completedAt;
+  final bool someday;
   final bool deleted;
   final int updatedAt;
   final int rev;
@@ -33,6 +35,7 @@ class Reminder {
     bool clearRemindTime = false,
     int? completedAt,
     bool clearCompletedAt = false,
+    bool? someday,
     bool? deleted,
     int? updatedAt,
     int? rev,
@@ -45,6 +48,7 @@ class Reminder {
       dueDate: clearDueDate ? null : (dueDate ?? this.dueDate),
       remindTime: clearRemindTime ? null : (remindTime ?? this.remindTime),
       completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
+      someday: someday ?? this.someday,
       deleted: deleted ?? this.deleted,
       updatedAt: updatedAt ?? this.updatedAt,
       rev: rev ?? this.rev,
@@ -59,6 +63,7 @@ class Reminder {
     'due_date': dueDate,
     'remind_time': remindTime,
     'completed_at': completedAt,
+    'someday': someday,
     'deleted': deleted,
     'updated_at': updatedAt,
   };
@@ -71,6 +76,7 @@ class Reminder {
       dueDate: json['due_date'] as String?,
       remindTime: json['remind_time'] as String?,
       completedAt: (json['completed_at'] as num?)?.toInt(),
+      someday: (json['someday'] as bool?) ?? false,
       deleted: (json['deleted'] as bool?) ?? false,
       updatedAt: (json['updated_at'] as num).toInt(),
       rev: (json['rev'] as num?)?.toInt() ?? 0,
@@ -107,7 +113,7 @@ class Habit {
     if (shortLabel != null && shortLabel!.trim().isNotEmpty) {
       return shortLabel!.trim();
     }
-    return name.isNotEmpty ? name[0].toUpperCase() : '?';
+    return defaultHabitShortLabel(name);
   }
 
   factory Habit.fromSyncJson(Map<String, dynamic> json) {
@@ -213,4 +219,23 @@ class SyncResponse {
           const [],
     );
   }
+}
+
+/// Derives a compact 1-2 character widget label from a habit name.
+String defaultHabitShortLabel(String name) {
+  final tokens = name
+      .split(RegExp(r'[\s/]+'))
+      .where((t) => t.isNotEmpty && RegExp(r'^[A-Za-z]').hasMatch(t))
+      .toList();
+  if (tokens.isEmpty) return '?';
+  final first = tokens.first;
+  if (first.length == 2 && first == first.toUpperCase()) {
+    return first;
+  }
+  final multi = tokens.where((t) => t.length >= 2).toList();
+  final chosen = multi.isNotEmpty ? multi : tokens;
+  if (chosen.length >= 2) {
+    return '${chosen[0][0]}${chosen[1][0]}'.toUpperCase();
+  }
+  return chosen[0][0].toUpperCase();
 }

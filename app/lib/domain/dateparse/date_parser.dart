@@ -4,6 +4,7 @@ class ParseResult {
     required this.title,
     this.dueDate,
     this.remindTime,
+    this.someday = false,
     this.matchStart,
     this.matchEnd,
   });
@@ -11,6 +12,7 @@ class ParseResult {
   final String title;
   final String? dueDate;
   final String? remindTime;
+  final bool someday;
   final int? matchStart;
   final int? matchEnd;
 }
@@ -158,6 +160,7 @@ final _reLeadingPrep = RegExp(
   r'(?:^|\s)(?:on|at|by)\s+$',
   caseSensitive: false,
 );
+final _reSomeday = RegExp(r'\bsomeday\b', caseSensitive: false);
 
 /// Parses a reminder [text] relative to [now] into a cleaned title, optional
 /// `YYYY-MM-DD` due date, and optional `HH:MM` remind time.
@@ -171,6 +174,17 @@ ParseResult parseDate(String text, DateTime now) {
   );
 
   if (dateMatch == null && timeMatch == null) {
+    final somedayMatch = _reSomeday.firstMatch(text);
+    if (somedayMatch != null) {
+      final before = text.substring(0, somedayMatch.start);
+      final after = text.substring(somedayMatch.end);
+      return ParseResult(
+        title: _normalizeSpaces('$before $after'),
+        someday: true,
+        matchStart: somedayMatch.start,
+        matchEnd: somedayMatch.end,
+      );
+    }
     return ParseResult(title: _normalizeSpaces(text));
   }
 

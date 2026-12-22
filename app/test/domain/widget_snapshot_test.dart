@@ -24,6 +24,17 @@ void main() {
           updatedAt: 100,
         ),
         Reminder(
+          id: 'r4',
+          title: 'Buy milk',
+          updatedAt: 100,
+        ),
+        Reminder(
+          id: 'r5',
+          title: 'Learn piano',
+          someday: true,
+          updatedAt: 100,
+        ),
+        Reminder(
           id: 'r3',
           title: 'Weekly review',
           dueDate: '2026-12-19',
@@ -66,10 +77,10 @@ void main() {
     expect(snap.habitsDone, equals(2));
     expect(snap.habitsTotal, equals(2));
     expect(snap.allHabitsDone, isTrue);
-    expect(snap.summaryLabel, equals('2 left · 1 overdue'));
+    expect(snap.summaryLabel, equals('3 left · 1 overdue'));
     expect(
       snap.reminders.map((r) => r.badge),
-      equals(['Overdue', '17:00', 'Sat']),
+      equals(['Overdue', '17:00', 'No date', 'Sat']),
     );
     expect(snap.habits[1].displayValue, equals('71.5'));
   });
