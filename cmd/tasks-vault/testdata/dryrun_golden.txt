@@ -1,0 +1,46 @@
+[dry-run] to_push=4 conflicts=1
+[dry-run] conflict: date=2026-12-21 habit="Gym" vault="x" server="-"
+--- a/Health/Daily Habits.md
++++ b/Health/Daily Habits.md
+@@ -7,4 +7,4 @@
+ | 2026-12-19 | x | x | ok |
+ | 2026-12-20 | x |  |  |
+-| 2026-12-21 | x |  | local note |
++| 2026-12-21 | x | x | local note |
+ 
+--- a/Planning/Reminders.md
++++ b/Planning/Reminders.md
+@@ -1,6 +1,33 @@
+ # Reminders
+ 
++_Generated from Tasks. Edit on the phone or via `tasks-vault add`._
++
++## Overdue
++
++_None_
++
+ ## Today
+ 
+ _None_
+ 
++## No date
++
++- [ ] Buy milk
++
++## Next 30 days
++
++_None_
++
++## Later
++
++_None_
++
++## Someday
++
++_None_
++
++## Done (last 7 days)
++
++_None_
++
++

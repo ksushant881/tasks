@@ -16,7 +16,7 @@ func RenderRemindersMarkdown(reminders []syncmodel.Reminder, now time.Time) stri
 	next30Str := today.AddDate(0, 0, 30).Format("2006-01-02")
 	doneCutoffMs := now.Add(-7 * 24 * time.Hour).UnixMilli()
 
-	var overdue, todayList, next30, later, someday, done []syncmodel.Reminder
+	var overdue, todayList, noDate, next30, later, someday, done []syncmodel.Reminder
 
 	for _, r := range reminders {
 		if r.Deleted {
@@ -29,7 +29,11 @@ func RenderRemindersMarkdown(reminders []syncmodel.Reminder, now time.Time) stri
 			continue
 		}
 		if r.DueDate == nil || *r.DueDate == "" {
-			someday = append(someday, r)
+			if r.Someday {
+				someday = append(someday, r)
+			} else {
+				noDate = append(noDate, r)
+			}
 		} else if *r.DueDate < todayStr {
 			overdue = append(overdue, r)
 		} else if *r.DueDate == todayStr {
@@ -59,6 +63,7 @@ func RenderRemindersMarkdown(reminders []syncmodel.Reminder, now time.Time) stri
 	}
 	sortOpen(overdue)
 	sortOpen(todayList)
+	sortOpen(noDate)
 	sortOpen(next30)
 	sortOpen(later)
 	sortOpen(someday)
@@ -94,6 +99,7 @@ func RenderRemindersMarkdown(reminders []syncmodel.Reminder, now time.Time) stri
 
 	writeSection("Overdue", overdue, false)
 	writeSection("Today", todayList, false)
+	writeSection("No date", noDate, false)
 	writeSection("Next 30 days", next30, false)
 	writeSection("Later", later, false)
 	writeSection("Someday", someday, false)

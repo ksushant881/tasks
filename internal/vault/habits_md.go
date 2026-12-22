@@ -171,6 +171,15 @@ func (t *HabitTable) ToSyncHabits(skipMap map[string][]string, nowMs int64) []sy
 	return out
 }
 
+// MergeConflict describes a cell where both vault and server changed to different values.
+type MergeConflict struct {
+	Date        string
+	HabitID     string
+	HabitName   string
+	VaultValue  string
+	ServerValue string
+}
+
 // MergeResult summarizes changes produced by ThreeWayMerge.
 type MergeResult struct {
 	ToPush        []syncmodel.HabitEntry
@@ -178,6 +187,7 @@ type MergeResult struct {
 	UpdatedText   string
 	Changed       bool
 	ConflictCount int
+	Conflicts     []MergeConflict
 }
 
 // ThreeWayMerge merges the last 14 days of habit entries between the vault table,
@@ -227,6 +237,7 @@ func ThreeWayMerge(
 	}
 
 	var toPush []syncmodel.HabitEntry
+	var conflictList []MergeConflict
 	conflicts := 0
 	tableChanged := false
 	modifiedRows := make(map[string][]string)
@@ -281,6 +292,13 @@ func ThreeWayMerge(
 				// Both changed to different values: vault wins.
 				merged = vaultVal
 				conflicts++
+				conflictList = append(conflictList, MergeConflict{
+					Date:        d,
+					HabitID:     col.ID,
+					HabitName:   col.Name,
+					VaultValue:  vaultVal,
+					ServerValue: serverVal,
+				})
 				toPush = append(toPush, syncmodel.HabitEntry{
 					Date:      d,
 					HabitID:   col.ID,
@@ -303,6 +321,7 @@ func ThreeWayMerge(
 			UpdatedState:  newState,
 			Changed:       false,
 			ConflictCount: conflicts,
+			Conflicts:     conflictList,
 		}
 	}
 
@@ -339,6 +358,7 @@ func ThreeWayMerge(
 		UpdatedText:   strings.Join(outLines, table.LineEnding),
 		Changed:       true,
 		ConflictCount: conflicts,
+		Conflicts:     conflictList,
 	}
 }
 

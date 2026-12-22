@@ -129,13 +129,18 @@ func saveState(dir string, s State) error {
 	return os.WriteFile(filepath.Join(dir, "state.json"), b, 0o600)
 }
 
+type postSyncFunc func(baseURL, token string, payload syncmodel.SyncRequest) (syncmodel.SyncResponse, error)
+
 func runSync(cfgDir string, dryRun bool) error {
+	return syncWith(cfgDir, dryRun, time.Now(), postSync, os.Stdout, os.Stderr)
+}
+
+func syncWith(cfgDir string, dryRun bool, now time.Time, post postSyncFunc, out, errOut io.Writer) error {
 	cfg, token, err := loadConfigAndToken(cfgDir)
 	if err != nil {
 		return err
 	}
 	state := loadState(cfgDir)
-	now := time.Now()
 	nowMs := now.UnixMilli()
 
 	habitsPath := filepath.Join(cfg.VaultPath, "Health", "Daily Habits.md")
@@ -151,21 +156,23 @@ func runSync(cfgDir string, dryRun bool) error {
 	if err != nil {
 		return fmt.Errorf("parse %s: %w", habitsPath, err)
 	}
-	syncHabits := table.ToSyncHabits(cfg.HabitSkipWeekdays, nowMs)
 
-	// Pull latest changes and push habit definitions.
-	resp, err := postSync(cfg.ServerURL, token, syncmodel.SyncRequest{
+	req := syncmodel.SyncRequest{
 		Since:  state.Cursor,
 		Device: "vault",
-		Habits: syncHabits,
-	})
+	}
+	if !dryRun {
+		req.Habits = table.ToSyncHabits(cfg.HabitSkipWeekdays, nowMs)
+	}
+
+	resp, err := post(cfg.ServerURL, token, req)
 	if err != nil {
 		// Exit quietly when offline.
 		state.LastError = err.Error()
 		if !dryRun {
 			_ = saveState(cfgDir, state)
 		}
-		fmt.Fprintf(os.Stderr, "offline or sync error (will retry): %v\n", err)
+		fmt.Fprintf(errOut, "offline or sync error (will retry): %v\n", err)
 		return nil
 	}
 
@@ -176,7 +183,7 @@ func runSync(cfgDir string, dryRun bool) error {
 	mergeRes := vault.ThreeWayMerge(table, mergedEntries, state.LastMerged, cutoffDate, nowMs)
 
 	if len(mergeRes.ToPush) > 0 && !dryRun {
-		pushResp, err := postSync(cfg.ServerURL, token, syncmodel.SyncRequest{
+		pushResp, err := post(cfg.ServerURL, token, syncmodel.SyncRequest{
 			Since:        resp.Cursor,
 			Device:       "vault",
 			HabitEntries: mergeRes.ToPush,
@@ -195,14 +202,24 @@ func runSync(cfgDir string, dryRun bool) error {
 	remChanged := remReadErr != nil || string(existingRemRaw) != remindersMD
 
 	if dryRun {
-		fmt.Printf("[dry-run] habits changed=%v conflicts=%d to_push=%d\n",
-			mergeRes.Changed, mergeRes.ConflictCount, len(mergeRes.ToPush))
-		if mergeRes.Changed {
-			fmt.Printf("[dry-run] would update %s\n", habitsPath)
+		fmt.Fprintf(out, "[dry-run] to_push=%d conflicts=%d\n", len(mergeRes.ToPush), mergeRes.ConflictCount)
+		for _, c := range mergeRes.Conflicts {
+			fmt.Fprintf(out, "[dry-run] conflict: date=%s habit=%q vault=%q server=%q\n",
+				c.Date, c.HabitName, c.VaultValue, c.ServerValue)
 		}
-		fmt.Printf("[dry-run] reminders changed=%v\n", remChanged)
+		if mergeRes.Changed {
+			if diff := vault.UnifiedDiff("Health/Daily Habits.md", string(habitsRaw), mergeRes.UpdatedText, 2); diff != "" {
+				fmt.Fprint(out, diff)
+			}
+		}
 		if remChanged {
-			fmt.Printf("[dry-run] would write %s (%d bytes)\n", remindersPath, len(remindersMD))
+			oldRem := ""
+			if remReadErr == nil {
+				oldRem = string(existingRemRaw)
+			}
+			if diff := vault.UnifiedDiff("Planning/Reminders.md", oldRem, remindersMD, 2); diff != "" {
+				fmt.Fprint(out, diff)
+			}
 		}
 		return nil
 	}
@@ -213,7 +230,7 @@ func runSync(cfgDir string, dryRun bool) error {
 			return err
 		}
 		if skipped {
-			fmt.Fprintln(os.Stderr, "habits file changed on disk during sync; skipped write")
+			fmt.Fprintln(errOut, "habits file changed on disk during sync; skipped write")
 			return nil
 		}
 	}

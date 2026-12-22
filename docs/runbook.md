@@ -33,7 +33,8 @@ If the server database is lost or corrupted:
 
 ## Set up `tasks-vault` on Windows
 
-1. Build the binary: `go build -o "$env:LOCALAPPDATA\tasks-vault\tasks-vault.exe" ./cmd/tasks-vault`.
+1. Build the binary: `go build -o "$env:LOCALAPPDATA\tasks-vault\bin\tasks-vault.exe" ./cmd/tasks-vault`.
 2. Create `%APPDATA%\tasks-vault\config.json` (`server_url`, `vault_path`, `habit_skip_weekdays`) and `%APPDATA%\tasks-vault\token` (raw `vault` bearer token).
-3. Test with `tasks-vault.exe sync --dry-run` before the first real write.
-4. Register the 15-minute + logon scheduled task by running `scripts/install-vault-task.ps1`.
+3. Test with `"$env:LOCALAPPDATA\tasks-vault\bin\tasks-vault.exe" sync --dry-run` before the first real write (prints unified diffs without writing to the server or vault).
+4. Register the 15-minute + logon hidden scheduled task by running `scripts/install-vault-task.ps1`.
+5. To remove the scheduled task later, run `scripts/uninstall-vault-task.ps1`.

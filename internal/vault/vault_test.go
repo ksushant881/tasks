@@ -164,9 +164,10 @@ func TestRemindersGoldenFile(t *testing.T) {
 	got := RenderRemindersMarkdown([]syncmodel.Reminder{
 		{ID: "1", Title: "Pay [[bill]]", DueDate: &dOverdue},
 		{ID: "2", Title: "Call bank", DueDate: &dToday, RemindTime: &t17},
+		{ID: "7", Title: "Buy milk"},
 		{ID: "3", Title: "Renew pass", DueDate: &dNext30},
 		{ID: "4", Title: "Annual checkup", DueDate: &dLater},
-		{ID: "5", Title: "Someday task"},
+		{ID: "5", Title: "Someday task", Someday: true},
 		{ID: "6", Title: "Finished", CompletedAt: &doneAt},
 	}, now)
 

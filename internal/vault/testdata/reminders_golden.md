@@ -10,6 +10,10 @@ _Generated from Tasks. Edit on the phone or via `tasks-vault add`._
 
 - [ ] Call bank (2026-12-18 (Fri) 17:00)
 
+## No date
+
+- [ ] Buy milk
+
 ## Next 30 days
 
 - [ ] Renew pass (2027-01-05 (Tue))

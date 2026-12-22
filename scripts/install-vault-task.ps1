@@ -1,5 +1,5 @@
 param(
-    [string]$ExePath = "$env:LOCALAPPDATA\tasks-vault\tasks-vault.exe"
+    [string]$ExePath = "$env:LOCALAPPDATA\tasks-vault\bin\tasks-vault.exe"
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,7 +14,7 @@ $triggerInterval = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInte
 $triggerLogon = New-ScheduledTaskTrigger -AtLogOn
 $settings = New-ScheduledTaskSettingsSet -Hidden -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
 
-Register-ScheduledTask `
+$task = Register-ScheduledTask `
     -TaskName $taskName `
     -Action $action `
     -Trigger @($triggerInterval, $triggerLogon) `
@@ -22,4 +22,6 @@ Register-ScheduledTask `
     -Description "Sync Obsidian Daily Habits and Reminders with tasksd" `
     -Force
 
-Write-Host "Registered scheduled task '$taskName' for $ExePath"
+Write-Host "Registered scheduled task '$($task.TaskName)' ($($task.State))"
+Write-Host "  Action:   $ExePath sync"
+Write-Host "  Triggers: Every 15 minutes + at logon (hidden)"
