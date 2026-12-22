@@ -45,8 +45,8 @@ func TestMigrationsIdempotent(t *testing.T) {
 	if err := st2.db.QueryRow("PRAGMA user_version;").Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 1 {
-		t.Fatalf("expected user_version 1, got %d", version)
+	if version != 2 {
+		t.Fatalf("expected user_version 2, got %d", version)
 	}
 }
 
@@ -375,5 +375,55 @@ func TestPragmasInDSN(t *testing.T) {
 	}
 	if busyTimeout != 5000 || foreignKeys != 1 || journalMode != "wal" || cacheSize != -2000 {
 		t.Fatalf("unexpected pragmas: busy=%d fk=%d journal=%q cache=%d", busyTimeout, foreignKeys, journalMode, cacheSize)
+	}
+}
+
+func TestReminderSomedayRoundTripAndLWW(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	remID := "99999999-9999-4999-8999-999999999999"
+
+	r1, err := st.Sync(ctx, syncmodel.SyncRequest{
+		Device: "phone",
+		Reminders: []syncmodel.Reminder{{
+			ID: remID, Title: "Learn piano", Someday: true, UpdatedAt: 1000,
+		}},
+	}, now)
+	if err != nil {
+		t.Fatalf("sync 1: %v", err)
+	}
+	if len(r1.Reminders) != 1 || !r1.Reminders[0].Someday {
+		t.Fatalf("expected someday=true, got %+v", r1.Reminders)
+	}
+
+	// Older update trying to clear someday loses.
+	r2, err := st.Sync(ctx, syncmodel.SyncRequest{
+		Since:  r1.Cursor,
+		Device: "vault",
+		Reminders: []syncmodel.Reminder{{
+			ID: remID, Title: "Learn piano", Someday: false, UpdatedAt: 500,
+		}},
+	}, now)
+	if err != nil {
+		t.Fatalf("sync 2: %v", err)
+	}
+	if len(r2.Reminders) != 1 || !r2.Reminders[0].Someday {
+		t.Fatalf("expected someday=true preserved on LWW loss, got %+v", r2.Reminders)
+	}
+
+	// Newer update clears someday.
+	r3, err := st.Sync(ctx, syncmodel.SyncRequest{
+		Since:  r2.Cursor,
+		Device: "phone",
+		Reminders: []syncmodel.Reminder{{
+			ID: remID, Title: "Learn piano", Someday: false, UpdatedAt: 2000,
+		}},
+	}, now)
+	if err != nil {
+		t.Fatalf("sync 3: %v", err)
+	}
+	if len(r3.Reminders) != 1 || r3.Reminders[0].Someday {
+		t.Fatalf("expected someday=false after newer update, got %+v", r3.Reminders)
 	}
 }

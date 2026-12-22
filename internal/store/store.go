@@ -216,18 +216,19 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 			delete(lostReminders, r.ID)
 			rev++
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO reminders (id, title, notes, due_date, remind_time, completed_at, deleted, updated_at, rev)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				INSERT INTO reminders (id, title, notes, due_date, remind_time, completed_at, someday, deleted, updated_at, rev)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT(id) DO UPDATE SET
 					title = excluded.title,
 					notes = excluded.notes,
 					due_date = excluded.due_date,
 					remind_time = excluded.remind_time,
 					completed_at = excluded.completed_at,
+					someday = excluded.someday,
 					deleted = excluded.deleted,
 					updated_at = excluded.updated_at,
 					rev = excluded.rev
-			`, r.ID, r.Title, r.Notes, r.DueDate, r.RemindTime, r.CompletedAt, boolToInt(r.Deleted), r.UpdatedAt, rev); err != nil {
+			`, r.ID, r.Title, r.Notes, r.DueDate, r.RemindTime, r.CompletedAt, boolToInt(r.Someday), boolToInt(r.Deleted), r.UpdatedAt, rev); err != nil {
 				return syncmodel.SyncResponse{}, fmt.Errorf("upsert reminder %s: %w", r.ID, err)
 			}
 		} else {
@@ -393,11 +394,11 @@ func readMeta(ctx context.Context, tx *sql.Tx, key string) (int64, error) {
 }
 
 func queryReminders(ctx context.Context, tx *sql.Tx, since int64, fullResync bool) ([]syncmodel.Reminder, error) {
-	query := `SELECT id, title, notes, due_date, remind_time, completed_at, deleted, updated_at, rev
+	query := `SELECT id, title, notes, due_date, remind_time, completed_at, someday, deleted, updated_at, rev
 		FROM reminders WHERE rev > ? ORDER BY rev ASC`
 	var args []any
 	if fullResync {
-		query = `SELECT id, title, notes, due_date, remind_time, completed_at, deleted, updated_at, rev
+		query = `SELECT id, title, notes, due_date, remind_time, completed_at, someday, deleted, updated_at, rev
 			FROM reminders WHERE deleted = 0 ORDER BY rev ASC`
 	} else {
 		args = append(args, since)
@@ -414,8 +415,8 @@ func queryReminders(ctx context.Context, tx *sql.Tx, since int64, fullResync boo
 		var r syncmodel.Reminder
 		var dueDate, remindTime sql.NullString
 		var completedAt sql.NullInt64
-		var deleted int
-		if err := rows.Scan(&r.ID, &r.Title, &r.Notes, &dueDate, &remindTime, &completedAt, &deleted, &r.UpdatedAt, &r.Rev); err != nil {
+		var someday, deleted int
+		if err := rows.Scan(&r.ID, &r.Title, &r.Notes, &dueDate, &remindTime, &completedAt, &someday, &deleted, &r.UpdatedAt, &r.Rev); err != nil {
 			return nil, fmt.Errorf("scan reminder: %w", err)
 		}
 		if dueDate.Valid {
@@ -430,6 +431,7 @@ func queryReminders(ctx context.Context, tx *sql.Tx, since int64, fullResync boo
 			v := completedAt.Int64
 			r.CompletedAt = &v
 		}
+		r.Someday = someday != 0
 		r.Deleted = deleted != 0
 		out = append(out, r)
 	}
@@ -503,11 +505,11 @@ func queryReminderByID(ctx context.Context, tx *sql.Tx, id string) (syncmodel.Re
 	var r syncmodel.Reminder
 	var dueDate, remindTime sql.NullString
 	var completedAt sql.NullInt64
-	var deleted int
+	var someday, deleted int
 	err := tx.QueryRowContext(ctx,
-		`SELECT id, title, notes, due_date, remind_time, completed_at, deleted, updated_at, rev FROM reminders WHERE id = ?`,
+		`SELECT id, title, notes, due_date, remind_time, completed_at, someday, deleted, updated_at, rev FROM reminders WHERE id = ?`,
 		id,
-	).Scan(&r.ID, &r.Title, &r.Notes, &dueDate, &remindTime, &completedAt, &deleted, &r.UpdatedAt, &r.Rev)
+	).Scan(&r.ID, &r.Title, &r.Notes, &dueDate, &remindTime, &completedAt, &someday, &deleted, &r.UpdatedAt, &r.Rev)
 	if err != nil {
 		return syncmodel.Reminder{}, fmt.Errorf("query reminder %s: %w", id, err)
 	}
@@ -523,6 +525,7 @@ func queryReminderByID(ctx context.Context, tx *sql.Tx, id string) (syncmodel.Re
 		v := completedAt.Int64
 		r.CompletedAt = &v
 	}
+	r.Someday = someday != 0
 	r.Deleted = deleted != 0
 	return r, nil
 }

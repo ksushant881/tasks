@@ -8,6 +8,7 @@ type Reminder struct {
 	DueDate     *string `json:"due_date"`
 	RemindTime  *string `json:"remind_time"`
 	CompletedAt *int64  `json:"completed_at"`
+	Someday     bool    `json:"someday"`
 	Deleted     bool    `json:"deleted"`
 	UpdatedAt   int64   `json:"updated_at"`
 	Rev         int64   `json:"rev"`

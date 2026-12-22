@@ -23,6 +23,7 @@ Executes a bidirectional sync in a single SQLite transaction.
 - Combined rows (`reminders` + `habits` + `habit_entries`): 1,000 max per call.
 - `title`: 1–500 characters; `notes`: 0–4,000 characters.
 - `due_date` / `date`: `YYYY-MM-DD`; `remind_time`: `HH:MM` (`00:00`–`23:59`).
+- `someday`: boolean (optional, defaults to `false`). When `true`, `due_date` must be `null`.
 - Invalid input returns `400 Bad Request` with `{"error":"..."}` and applies nothing.
 
 **Authorization rules**

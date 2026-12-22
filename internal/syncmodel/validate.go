@@ -76,6 +76,9 @@ func validateReminder(r Reminder) error {
 			return fmt.Errorf("invalid due_date %q", *r.DueDate)
 		}
 	}
+	if r.Someday && r.DueDate != nil {
+		return fmt.Errorf("someday requires due_date to be null")
+	}
 	if r.RemindTime != nil {
 		if !isValidTime(*r.RemindTime) {
 			return fmt.Errorf("invalid remind_time %q", *r.RemindTime)

@@ -35,3 +35,38 @@ func TestValidateHabitEntryValue(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateReminderSomeday(t *testing.T) {
+	due := "2026-12-22"
+	id := "11111111-1111-4111-8111-111111111111"
+
+	// Valid: someday=true with due_date=nil
+	if err := (&SyncRequest{
+		Device: "phone",
+		Reminders: []Reminder{{
+			ID: id, Title: "Learn piano", Someday: true, UpdatedAt: 1000,
+		}},
+	}).Validate(); err != nil {
+		t.Fatalf("expected someday without due_date to be valid, got %v", err)
+	}
+
+	// Valid: someday=false with due_date set
+	if err := (&SyncRequest{
+		Device: "phone",
+		Reminders: []Reminder{{
+			ID: id, Title: "Pay rent", DueDate: &due, Someday: false, UpdatedAt: 1000,
+		}},
+	}).Validate(); err != nil {
+		t.Fatalf("expected due_date with someday=false to be valid, got %v", err)
+	}
+
+	// Invalid: someday=true with due_date set
+	if err := (&SyncRequest{
+		Device: "phone",
+		Reminders: []Reminder{{
+			ID: id, Title: "Bad", DueDate: &due, Someday: true, UpdatedAt: 1000,
+		}},
+	}).Validate(); err == nil {
+		t.Fatal("expected someday=true with due_date to fail validation")
+	}
+}
