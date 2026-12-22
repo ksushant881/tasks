@@ -38,3 +38,11 @@ If the server database is lost or corrupted:
 3. Test with `"$env:LOCALAPPDATA\tasks-vault\bin\tasks-vault.exe" sync --dry-run` before the first real write (prints unified diffs without writing to the server or vault).
 4. Register the 15-minute + logon hidden scheduled task by running `scripts/install-vault-task.ps1`.
 5. To remove the scheduled task later, run `scripts/uninstall-vault-task.ps1`.
+
+## Voice journal and audio cleanup
+
+- `tasks-vault` only downloads journal audio when `<vault>/.gitignore` contains `Journal/audio/`. If missing, it logs a warning and skips audio download while continuing reminder and habit sync.
+- Downloaded audio is stored under `Journal/audio/YYYY-MM-DD-<first8>.m4a` and transcribed via `vibe-server.exe transcribe -l en <model.path> <audio>` using `model.path` from `%APPDATA%\github.com.thewh1teagle.vibe\app_config.json`.
+- If the Vibe model file is missing or transcription fails, `tasks-vault` logs the error, retries up to 3 times, and then marks `transcript_status = "failed"`. Re-download or select a model in Vibe and re-trigger sync if needed.
+- After pushing the transcript, `tasks-vault` deletes the temporary file from `tasksd` (`DELETE /api/v1/audio/{audio_id}`). The phone removes local `.m4a` files 7 days after `transcript_status` becomes `done`.
+- Server-side `AUDIO_DIR` holds temporary uploads up to 500 MiB total (10 MiB per file). If `/api/v1/audio/*` returns `507 Insufficient Storage`, run `tasks-vault sync` to drain pending audio or inspect `AUDIO_DIR`.

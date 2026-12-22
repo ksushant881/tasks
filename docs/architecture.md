@@ -9,16 +9,17 @@ Laptop sync tool (tasks-vault, Go CLI) ---------------HTTPS---------------------
 ```
 
 - **`tasksd`**: Stateless HTTP server backed by a single SQLite database (`WAL` mode, `PRAGMA user_version` embedded migrations) on a persistent volume.
-- **Phone app**: Offline-first Flutter app using local SQLite (`drift`), Jetpack Glance home-screen widget, and local `AlarmManager` notifications.
-- **`tasks-vault`**: Laptop CLI scheduled every 15 minutes that merges habit entries with `Health/Daily Habits.md` and mirrors open reminders to `Planning/Reminders.md`.
+- **Phone app**: Offline-first Flutter app using local SQLite (`drift`), Jetpack Glance home-screen widget, voice/text journaling, analytics, and local `AlarmManager` notifications.
+- **`tasks-vault`**: Laptop CLI scheduled every 15 minutes that merges habit entries with `Health/Daily Habits.md`, mirrors open reminders to `Planning/Reminders.md`, transcribes pending journal audio with Vibe, and updates owned blocks in `Journal/`.
 
 ## Data flow & sync protocol
 
 1. Clients generate UUIDv4 IDs locally and record `updated_at` in epoch ms.
-2. Clients call `POST /api/v1/sync` with their last `cursor` as `since` and any locally modified rows.
+2. Clients call `POST /api/v1/sync` with their last `cursor` as `since` and any locally modified rows (reminders, habit entries, and journal entries). Phone audio uploads use `PUT /api/v1/audio/{audio_id}` (max 10 MiB, 500 MiB total cap).
 3. `tasksd` validates all inputs, checks device permissions (`vault` owns `habits`), and runs one SQLite transaction applying LWW on `updated_at`.
 4. Accepted rows receive a monotonic `rev`. The server returns all rows with `rev > since` and the new `cursor`.
-5. Tombstones older than 90 days are purged on startup and daily; clients behind the purge horizon receive `full_resync: true` with all live rows.
+5. `tasks-vault` downloads pending journal audio (`GET /api/v1/audio/{audio_id}`), runs `vibe-server.exe transcribe`, pushes the transcript back, deletes the server audio (`DELETE /api/v1/audio/{audio_id}`), and writes owned blocks in `Journal/YYYY/YYYY-MM-DD.md` and `Journal/Good things YYYY.md`.
+6. Tombstones older than 90 days are purged on startup and daily; clients behind the purge horizon receive `full_resync: true` with all live rows.
 
 ## Threat model
 

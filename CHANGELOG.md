@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-22
+
+### Added
+- Voice & text daily journal (`Journal` tab, `+ Good thing` quick capture, `Good things YYYY` yearly view, widget mic button, `record` + `just_audio` playback, and Drift v3 `journal_entries` storage).
+- Server `journal_entries` sync, `003_journal.sql` migration, and `/api/v1/audio/{audio_id}` temporary audio handoff (`AUDIO_DIR`, 10 MiB per-file limit, 500 MiB cap).
+- Laptop `tasks-vault` Vibe transcription pipeline (`vibe-server.exe transcribe`), `.gitignore` guard (`Journal/audio/`), and byte-preserving owned blocks in `Journal/YYYY/YYYY-MM-DD.md` and `Journal/Good things YYYY.md`.
+- `Stats` tab (`fl_chart` weekly habit grid, 7-day moving average weight trend, reminder completion metrics, and `Year in review` screen).
+- Explicit `someday` flag (`002_someday.sql`), `someday` parser keyword, and `No date` section in `Today` (undated tasks appear in `Today`).
+- Safe read-only `tasks-vault sync --dry-run` with unified diffs (`2` lines context) and conflict logging.
+
+### Fixed
+- Android release-build widget habit/reminder callbacks (R8 ProGuard keep rules and SQLite WAL `busy_timeout=5000`).
+- Responsive 4x1/4x2/4x3/4x4 widget layout (`minHeight=48dp`, `targetCellHeight=2`) and non-clipped short habit labels (`HF`, `W`, `AI`, `DH`, `R`, `G`).
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
