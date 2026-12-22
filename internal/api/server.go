@@ -7,14 +7,21 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ksushant881/tasks/internal/auth"
 	"github.com/ksushant881/tasks/internal/syncmodel"
 )
 
-const maxBodyBytes = 1 << 20 // 1 MiB
+const (
+	maxBodyBytes      = 1 << 20   // 1 MiB
+	maxAudioBytes     = 10 << 20  // 10 MiB
+	maxAudioDirBytes  = 500 << 20 // 500 MiB
+)
 
 type apiCtxKey int
 
@@ -35,22 +42,33 @@ type Server struct {
 	store    SyncStore
 	verifier *auth.Verifier
 	logger   *slog.Logger
+	audioDir string
+	audioMu  sync.Mutex
 	nowFunc  func() time.Time
 	handler  http.Handler
 }
 
 // NewServer constructs an HTTP handler with security headers, logging, panic recovery, and routes.
 func NewServer(store SyncStore, verifier *auth.Verifier, logger *slog.Logger) *Server {
+	return NewServerWithAudioDir(store, verifier, logger, filepath.Join(os.TempDir(), "tasks-audio"))
+}
+
+// NewServerWithAudioDir constructs an HTTP handler with a configured audio storage directory.
+func NewServerWithAudioDir(store SyncStore, verifier *auth.Verifier, logger *slog.Logger, audioDir string) *Server {
 	s := &Server{
 		store:    store,
 		verifier: verifier,
 		logger:   logger,
+		audioDir: audioDir,
 		nowFunc:  time.Now,
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealthz)
 	mux.Handle("POST /api/v1/sync", s.requireAuth(http.HandlerFunc(s.handleSync)))
+	mux.Handle("PUT /api/v1/audio/{audio_id}", s.requireAuth(http.HandlerFunc(s.handleAudioPut)))
+	mux.Handle("GET /api/v1/audio/{audio_id}", s.requireAuth(http.HandlerFunc(s.handleAudioGet)))
+	mux.Handle("DELETE /api/v1/audio/{audio_id}", s.requireAuth(http.HandlerFunc(s.handleAudioDelete)))
 
 	s.handler = s.recoverMiddleware(s.logMiddleware(s.securityHeaders(mux)))
 	return s
@@ -107,6 +125,150 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, resp)
+}
+
+func (s *Server) handleAudioPut(w http.ResponseWriter, r *http.Request) {
+	device, _ := auth.DeviceFromContext(r.Context())
+	if device != "phone" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only phone device may upload audio"})
+		return
+	}
+	audioID := r.PathValue("audio_id")
+	if !syncmodel.IsValidUUIDv4(audioID) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid audio_id"})
+		return
+	}
+
+	s.audioMu.Lock()
+	defer s.audioMu.Unlock()
+
+	if err := os.MkdirAll(s.audioDir, 0o750); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "audio storage unavailable"})
+		return
+	}
+	targetPath := filepath.Join(s.audioDir, audioID+".m4a")
+	if _, err := os.Stat(targetPath); err == nil {
+		// Idempotent: already uploaded.
+		if _, err := io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, maxAudioBytes)); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "audio exceeds 10 MiB"})
+				return
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		return
+	}
+
+	totalSize, err := dirSizeBytes(s.audioDir)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "audio storage unavailable"})
+		return
+	}
+	if totalSize >= maxAudioDirBytes {
+		writeJSON(w, http.StatusInsufficientStorage, map[string]string{"error": "audio storage cap reached"})
+		return
+	}
+
+	tmp, err := os.CreateTemp(s.audioDir, ".upload-*.tmp")
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "audio storage unavailable"})
+		return
+	}
+	tmpName := tmp.Name()
+	cleanup := true
+	defer func() {
+		_ = tmp.Close()
+		if cleanup {
+			_ = os.Remove(tmpName)
+		}
+	}()
+
+	r.Body = http.MaxBytesReader(w, r.Body, maxAudioBytes)
+	if _, err := io.Copy(tmp, r.Body); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "audio exceeds 10 MiB"})
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "failed reading audio body"})
+		return
+	}
+	if err := tmp.Close(); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed saving audio"})
+		return
+	}
+	if err := os.Rename(tmpName, targetPath); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed saving audio"})
+		return
+	}
+	cleanup = false
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) handleAudioGet(w http.ResponseWriter, r *http.Request) {
+	device, _ := auth.DeviceFromContext(r.Context())
+	if device != "vault" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only vault device may download audio"})
+		return
+	}
+	audioID := r.PathValue("audio_id")
+	if !syncmodel.IsValidUUIDv4(audioID) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid audio_id"})
+		return
+	}
+	targetPath := filepath.Join(s.audioDir, audioID+".m4a")
+	f, err := os.Open(targetPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "audio not found"})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "audio read failed"})
+		return
+	}
+	defer func() { _ = f.Close() }()
+
+	w.Header().Set("Content-Type", "audio/mp4")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, f)
+}
+
+func (s *Server) handleAudioDelete(w http.ResponseWriter, r *http.Request) {
+	device, _ := auth.DeviceFromContext(r.Context())
+	if device != "vault" {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only vault device may delete audio"})
+		return
+	}
+	audioID := r.PathValue("audio_id")
+	if !syncmodel.IsValidUUIDv4(audioID) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid audio_id"})
+		return
+	}
+	targetPath := filepath.Join(s.audioDir, audioID+".m4a")
+	if err := os.Remove(targetPath); err != nil && !os.IsNotExist(err) {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "audio delete failed"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func dirSizeBytes(dir string) (int64, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0, err
+	}
+	var total int64
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		info, err := e.Info()
+		if err == nil {
+			total += info.Size()
+		}
+	}
+	return total, nil
 }
 
 func (s *Server) requireAuth(next http.Handler) http.Handler {

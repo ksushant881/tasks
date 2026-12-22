@@ -204,6 +204,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 	lostReminders := make(map[string]bool)
 	lostHabits := make(map[string]bool)
 	lostEntries := make(map[entryKey]bool)
+	lostJournal := make(map[string]bool)
 
 	for _, r := range req.Reminders {
 		r.UpdatedAt = clampTime(r.UpdatedAt)
@@ -298,6 +299,38 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 		}
 	}
 
+	for _, j := range req.JournalEntries {
+		j.UpdatedAt = clampTime(j.UpdatedAt)
+		var existingUpdatedAt int64
+		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM journal_entries WHERE id = ?`, j.ID).Scan(&existingUpdatedAt)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return syncmodel.SyncResponse{}, fmt.Errorf("select journal_entry %s: %w", j.ID, err)
+		}
+		if errors.Is(err, sql.ErrNoRows) || j.UpdatedAt > existingUpdatedAt {
+			delete(lostJournal, j.ID)
+			rev++
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO journal_entries (id, kind, date, created_at, text, audio_id, audio_seconds, transcript_status, deleted, updated_at, rev)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT(id) DO UPDATE SET
+					kind = excluded.kind,
+					date = excluded.date,
+					created_at = excluded.created_at,
+					text = excluded.text,
+					audio_id = excluded.audio_id,
+					audio_seconds = excluded.audio_seconds,
+					transcript_status = excluded.transcript_status,
+					deleted = excluded.deleted,
+					updated_at = excluded.updated_at,
+					rev = excluded.rev
+			`, j.ID, j.Kind, j.Date, j.CreatedAt, j.Text, j.AudioID, j.AudioSeconds, j.TranscriptStatus, boolToInt(j.Deleted), j.UpdatedAt, rev); err != nil {
+				return syncmodel.SyncResponse{}, fmt.Errorf("upsert journal_entry %s: %w", j.ID, err)
+			}
+		} else {
+			lostJournal[j.ID] = true
+		}
+	}
+
 	if rev != startRev {
 		if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = ? WHERE key = 'rev'`, rev); err != nil {
 			return syncmodel.SyncResponse{}, fmt.Errorf("update meta rev: %w", err)
@@ -372,16 +405,39 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 		sort.Slice(entries, func(i, j int) bool { return entries[i].Rev < entries[j].Rev })
 	}
 
+	journalEntries, err := queryJournalEntries(ctx, tx, req.Since, fullResync)
+	if err != nil {
+		return syncmodel.SyncResponse{}, err
+	}
+	if !fullResync && len(lostJournal) > 0 {
+		seen := make(map[string]bool, len(journalEntries))
+		for _, j := range journalEntries {
+			seen[j.ID] = true
+		}
+		for id := range lostJournal {
+			if seen[id] {
+				continue
+			}
+			j, err := queryJournalEntryByID(ctx, tx, id)
+			if err != nil {
+				return syncmodel.SyncResponse{}, err
+			}
+			journalEntries = append(journalEntries, j)
+		}
+		sort.Slice(journalEntries, func(i, j int) bool { return journalEntries[i].Rev < journalEntries[j].Rev })
+	}
+
 	if err := tx.Commit(); err != nil {
 		return syncmodel.SyncResponse{}, fmt.Errorf("commit sync tx: %w", err)
 	}
 
 	return syncmodel.SyncResponse{
-		Cursor:       rev,
-		FullResync:   fullResync,
-		Reminders:    reminders,
-		Habits:       habits,
-		HabitEntries: entries,
+		Cursor:         rev,
+		FullResync:     fullResync,
+		Reminders:      reminders,
+		Habits:         habits,
+		HabitEntries:   entries,
+		JournalEntries: journalEntries,
 	}, nil
 }
 
@@ -559,6 +615,66 @@ func queryHabitEntryByKey(ctx context.Context, tx *sql.Tx, date, habitID string)
 		return syncmodel.HabitEntry{}, fmt.Errorf("query habit_entry %s/%s: %w", date, habitID, err)
 	}
 	return e, nil
+}
+
+func queryJournalEntries(ctx context.Context, tx *sql.Tx, since int64, fullResync bool) ([]syncmodel.JournalEntry, error) {
+	query := `SELECT id, kind, date, created_at, text, audio_id, audio_seconds, transcript_status, deleted, updated_at, rev
+		FROM journal_entries WHERE rev > ? ORDER BY rev ASC`
+	var args []any
+	if fullResync {
+		query = `SELECT id, kind, date, created_at, text, audio_id, audio_seconds, transcript_status, deleted, updated_at, rev
+			FROM journal_entries WHERE deleted = 0 ORDER BY rev ASC`
+	} else {
+		args = append(args, since)
+	}
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("query journal_entries: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := []syncmodel.JournalEntry{}
+	for rows.Next() {
+		j, err := scanJournalEntry(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, j)
+	}
+	return out, rows.Err()
+}
+
+func queryJournalEntryByID(ctx context.Context, tx *sql.Tx, id string) (syncmodel.JournalEntry, error) {
+	row := tx.QueryRowContext(ctx,
+		`SELECT id, kind, date, created_at, text, audio_id, audio_seconds, transcript_status, deleted, updated_at, rev
+		FROM journal_entries WHERE id = ?`,
+		id,
+	)
+	return scanJournalEntry(row)
+}
+
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanJournalEntry(s rowScanner) (syncmodel.JournalEntry, error) {
+	var j syncmodel.JournalEntry
+	var audioID sql.NullString
+	var audioSeconds sql.NullInt64
+	var deleted int
+	if err := s.Scan(&j.ID, &j.Kind, &j.Date, &j.CreatedAt, &j.Text, &audioID, &audioSeconds, &j.TranscriptStatus, &deleted, &j.UpdatedAt, &j.Rev); err != nil {
+		return syncmodel.JournalEntry{}, fmt.Errorf("scan journal_entry: %w", err)
+	}
+	if audioID.Valid {
+		v := audioID.String
+		j.AudioID = &v
+	}
+	if audioSeconds.Valid {
+		v := int(audioSeconds.Int64)
+		j.AudioSeconds = &v
+	}
+	j.Deleted = deleted != 0
+	return j, nil
 }
 
 func boolToInt(b bool) int {

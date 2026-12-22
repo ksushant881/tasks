@@ -49,7 +49,7 @@ func newTestEnv(t *testing.T) *testEnv {
 	}
 
 	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
-	srv := NewServer(st, verifier, logger)
+	srv := NewServerWithAudioDir(st, verifier, logger, t.TempDir())
 	return &testEnv{
 		srv:        srv,
 		store:      st,
@@ -244,7 +244,7 @@ func TestRequestLogIncludesDeviceAndNeverToken(t *testing.T) {
 
 	var logBuf bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logBuf, nil))
-	srv := NewServer(st, verifier, logger)
+	srv := NewServerWithAudioDir(st, verifier, logger, t.TempDir())
 
 	rec := doSyncReq(t, srv.Handler(), phoneTok, []byte(`{"since":0,"device":"phone"}`))
 	if rec.Code != http.StatusOK {
@@ -290,5 +290,87 @@ func TestRecoverMiddlewareAbortAndPartialWrite(t *testing.T) {
 	}
 	if rec.Body.String() != "partial" {
 		t.Fatalf("expected partial body without 500 JSON, got %q", rec.Body.String())
+	}
+}
+
+func TestAudioEndpointsAuthLimitsAndIdempotency(t *testing.T) {
+	env := newTestEnv(t)
+	audioID := "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+	payload := []byte("fake-m4a-audio-bytes")
+
+	// 1. Invalid UUID -> 400
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/audio/not-a-uuid", bytes.NewReader(payload))
+	req.Header.Set("Authorization", "Bearer "+env.phoneToken)
+	rec := httptest.NewRecorder()
+	env.srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid uuid, got %d", rec.Code)
+	}
+
+	// 2. Vault cannot PUT audio -> 403
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/audio/"+audioID, bytes.NewReader(payload))
+	req.Header.Set("Authorization", "Bearer "+env.vaultToken)
+	rec = httptest.NewRecorder()
+	env.srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for vault PUT, got %d", rec.Code)
+	}
+
+	// 3. Phone PUT audio -> 200 (and idempotent second PUT -> 200)
+	for i := 0; i < 2; i++ {
+		req = httptest.NewRequest(http.MethodPut, "/api/v1/audio/"+audioID, bytes.NewReader(payload))
+		req.Header.Set("Authorization", "Bearer "+env.phoneToken)
+		rec = httptest.NewRecorder()
+		env.srv.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("PUT attempt %d expected 200, got %d (%s)", i, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 4. Phone cannot GET or DELETE audio -> 403
+	for _, method := range []string{http.MethodGet, http.MethodDelete} {
+		req = httptest.NewRequest(method, "/api/v1/audio/"+audioID, nil)
+		req.Header.Set("Authorization", "Bearer "+env.phoneToken)
+		rec = httptest.NewRecorder()
+		env.srv.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 for phone %s, got %d", method, rec.Code)
+		}
+	}
+
+	// 5. Vault GET streams exact bytes -> 200
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/audio/"+audioID, nil)
+	req.Header.Set("Authorization", "Bearer "+env.vaultToken)
+	rec = httptest.NewRecorder()
+	env.srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), payload) {
+		t.Fatalf("GET expected 200 with payload, got %d (%q)", rec.Code, rec.Body.String())
+	}
+
+	// 6. Vault DELETE removes file -> 200, subsequent GET -> 404
+	req = httptest.NewRequest(http.MethodDelete, "/api/v1/audio/"+audioID, nil)
+	req.Header.Set("Authorization", "Bearer "+env.vaultToken)
+	rec = httptest.NewRecorder()
+	env.srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("DELETE expected 200, got %d", rec.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/v1/audio/"+audioID, nil)
+	req.Header.Set("Authorization", "Bearer "+env.vaultToken)
+	rec = httptest.NewRecorder()
+	env.srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET after DELETE expected 404, got %d", rec.Code)
+	}
+
+	// 7. Over 10 MiB body rejected with 413
+	oversized := bytes.NewReader(make([]byte, (10<<20)+1))
+	req = httptest.NewRequest(http.MethodPut, "/api/v1/audio/"+audioID, oversized)
+	req.Header.Set("Authorization", "Bearer "+env.phoneToken)
+	rec = httptest.NewRecorder()
+	env.srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413 for >10 MiB audio, got %d", rec.Code)
 	}
 }

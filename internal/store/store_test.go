@@ -45,8 +45,8 @@ func TestMigrationsIdempotent(t *testing.T) {
 	if err := st2.db.QueryRow("PRAGMA user_version;").Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 2 {
-		t.Fatalf("expected user_version 2, got %d", version)
+	if version != 3 {
+		t.Fatalf("expected user_version 3, got %d", version)
 	}
 }
 
@@ -425,5 +425,57 @@ func TestReminderSomedayRoundTripAndLWW(t *testing.T) {
 	}
 	if len(r3.Reminders) != 1 || r3.Reminders[0].Someday {
 		t.Fatalf("expected someday=false after newer update, got %+v", r3.Reminders)
+	}
+}
+
+func TestJournalEntryRoundTripAndLWW(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	jID := "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	aID := "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+	secs := 12
+
+	r1, err := st.Sync(ctx, syncmodel.SyncRequest{
+		Device: "phone",
+		JournalEntries: []syncmodel.JournalEntry{{
+			ID:               jID,
+			Kind:             "good_thing",
+			Date:             "2026-12-22",
+			CreatedAt:        1000,
+			AudioID:          &aID,
+			AudioSeconds:     &secs,
+			TranscriptStatus: "pending",
+			UpdatedAt:        1000,
+		}},
+	}, now)
+	if err != nil {
+		t.Fatalf("sync 1: %v", err)
+	}
+	if len(r1.JournalEntries) != 1 || r1.JournalEntries[0].TranscriptStatus != "pending" {
+		t.Fatalf("expected 1 pending journal entry, got %+v", r1.JournalEntries)
+	}
+
+	// Vault writes transcript back with newer updated_at.
+	r2, err := st.Sync(ctx, syncmodel.SyncRequest{
+		Since:  r1.Cursor,
+		Device: "vault",
+		JournalEntries: []syncmodel.JournalEntry{{
+			ID:               jID,
+			Kind:             "good_thing",
+			Date:             "2026-12-22",
+			CreatedAt:        1000,
+			Text:             "Had a great walk",
+			AudioID:          &aID,
+			AudioSeconds:     &secs,
+			TranscriptStatus: "done",
+			UpdatedAt:        2000,
+		}},
+	}, now)
+	if err != nil {
+		t.Fatalf("sync 2: %v", err)
+	}
+	if len(r2.JournalEntries) != 1 || r2.JournalEntries[0].Text != "Had a great walk" || r2.JournalEntries[0].TranscriptStatus != "done" {
+		t.Fatalf("expected transcript done, got %+v", r2.JournalEntries)
 	}
 }

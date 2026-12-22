@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -67,7 +68,11 @@ func main() {
 
 	go runDailyPurge(ctx, st, logger)
 
-	apiSrv := api.NewServer(st, verifier, logger)
+	audioDir := os.Getenv("AUDIO_DIR")
+	if audioDir == "" {
+		audioDir = filepath.Join(filepath.Dir(dbPath), "audio")
+	}
+	apiSrv := api.NewServerWithAudioDir(st, verifier, logger, audioDir)
 	httpSrv := &http.Server{
 		Addr:              listenAddr,
 		Handler:           apiSrv.Handler(),

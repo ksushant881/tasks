@@ -21,7 +21,16 @@ const (
 	MaxHabitIDLen = 64
 	// MaxEntryValueRunes is the maximum length of a habit entry value in runes.
 	MaxEntryValueRunes = 32
+	// MaxJournalTextRunes is the maximum length of journal entry text in runes.
+	MaxJournalTextRunes = 20000
+	// MaxAudioSeconds is the maximum recording length (15 minutes).
+	MaxAudioSeconds = 900
 )
+
+// IsValidUUIDv4 reports whether s is a valid UUIDv4 string.
+func IsValidUUIDv4(s string) bool {
+	return uuidV4Regex.MatchString(s)
+}
 
 var (
 	uuidV4Regex     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$`)
@@ -38,7 +47,7 @@ func (r *SyncRequest) Validate() error {
 	if r.Since < 0 {
 		return fmt.Errorf("since must be >= 0")
 	}
-	total := len(r.Reminders) + len(r.Habits) + len(r.HabitEntries)
+	total := len(r.Reminders) + len(r.Habits) + len(r.HabitEntries) + len(r.JournalEntries)
 	if total > MaxRowsPerSync {
 		return fmt.Errorf("total rows %d exceeds limit of %d", total, MaxRowsPerSync)
 	}
@@ -55,6 +64,11 @@ func (r *SyncRequest) Validate() error {
 	for i, e := range r.HabitEntries {
 		if err := validateHabitEntry(e); err != nil {
 			return fmt.Errorf("habit_entries[%d]: %w", i, err)
+		}
+	}
+	for i, j := range r.JournalEntries {
+		if err := validateJournalEntry(j); err != nil {
+			return fmt.Errorf("journal_entries[%d]: %w", i, err)
 		}
 	}
 	return nil
@@ -127,6 +141,36 @@ func validateHabitEntry(e HabitEntry) error {
 	}
 	if e.UpdatedAt < 0 {
 		return fmt.Errorf("updated_at must be >= 0")
+	}
+	return nil
+}
+
+func validateJournalEntry(j JournalEntry) error {
+	if !uuidV4Regex.MatchString(j.ID) {
+		return fmt.Errorf("invalid uuid v4 id")
+	}
+	if j.Kind != "journal" && j.Kind != "good_thing" {
+		return fmt.Errorf("invalid kind %q", j.Kind)
+	}
+	if !isValidDate(j.Date) {
+		return fmt.Errorf("invalid date %q", j.Date)
+	}
+	if j.CreatedAt < 0 || j.UpdatedAt < 0 {
+		return fmt.Errorf("timestamps must be >= 0")
+	}
+	if utf8.RuneCountInString(j.Text) > MaxJournalTextRunes {
+		return fmt.Errorf("text length exceeds %d", MaxJournalTextRunes)
+	}
+	if j.AudioID != nil && !uuidV4Regex.MatchString(*j.AudioID) {
+		return fmt.Errorf("invalid audio_id")
+	}
+	if j.AudioSeconds != nil && (*j.AudioSeconds < 0 || *j.AudioSeconds > MaxAudioSeconds) {
+		return fmt.Errorf("invalid audio_seconds")
+	}
+	switch j.TranscriptStatus {
+	case "none", "pending", "done", "failed":
+	default:
+		return fmt.Errorf("invalid transcript_status %q", j.TranscriptStatus)
 	}
 	return nil
 }

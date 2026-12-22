@@ -70,3 +70,39 @@ func TestValidateReminderSomeday(t *testing.T) {
 		t.Fatal("expected someday=true with due_date to fail validation")
 	}
 }
+
+func TestValidateJournalEntry(t *testing.T) {
+	id := "11111111-1111-4111-8111-111111111111"
+	audioID := "22222222-2222-4222-8222-222222222222"
+	secs := 45
+
+	if err := (&SyncRequest{
+		Device: "phone",
+		JournalEntries: []JournalEntry{{
+			ID:               id,
+			Kind:             "journal",
+			Date:             "2026-12-22",
+			CreatedAt:        1000,
+			Text:             "Good day",
+			AudioID:          &audioID,
+			AudioSeconds:     &secs,
+			TranscriptStatus: "pending",
+			UpdatedAt:        1000,
+		}},
+	}).Validate(); err != nil {
+		t.Fatalf("expected valid journal entry, got %v", err)
+	}
+
+	badCases := []JournalEntry{
+		{ID: "bad", Kind: "journal", Date: "2026-12-22", TranscriptStatus: "none", UpdatedAt: 1},
+		{ID: id, Kind: "note", Date: "2026-12-22", TranscriptStatus: "none", UpdatedAt: 1},
+		{ID: id, Kind: "good_thing", Date: "2026-02-30", TranscriptStatus: "none", UpdatedAt: 1},
+		{ID: id, Kind: "journal", Date: "2026-12-22", TranscriptStatus: "unknown", UpdatedAt: 1},
+		{ID: id, Kind: "journal", Date: "2026-12-22", Text: string(make([]rune, 20001)), TranscriptStatus: "none", UpdatedAt: 1},
+	}
+	for i, bc := range badCases {
+		if err := (&SyncRequest{Device: "phone", JournalEntries: []JournalEntry{bc}}).Validate(); err == nil {
+			t.Errorf("case %d expected validation error, got nil", i)
+		}
+	}
+}
