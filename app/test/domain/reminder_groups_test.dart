@@ -67,10 +67,10 @@ void main() {
   test('Habit.effectiveShortLabel derives smart initials when unset', () {
     const cases = {
       'Gym': 'G',
-      'Home food only': 'HF',
-      'Water 2.5 L': 'W',
-      'AI learning': 'AI',
-      'DSA / HLD': 'DH',
+      'Home cooked': 'HC',
+      'Hydration': 'H',
+      'ML study': 'ML',
+      'System / Design': 'SD',
       'Reading': 'R',
     };
     for (final e in cases.entries) {

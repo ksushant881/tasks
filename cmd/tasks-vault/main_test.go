@@ -40,7 +40,7 @@ func TestDryRunNoServerWritesAndUnchangedFiles(t *testing.T) {
 	stateBytes, _ := json.Marshal(State{
 		Cursor: 5,
 		LastMerged: map[string]map[string]string{
-			"2026-12-21": {"gym": "", "home-food-only": ""},
+			"2026-12-21": {"gym": "", "home-cooked": ""},
 		},
 	})
 	statePath := filepath.Join(cfgDir, "state.json")
@@ -48,7 +48,7 @@ func TestDryRunNoServerWritesAndUnchangedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	habitsOrig := "# Daily Habits\n\n## Log\n\n| Date | Gym | Home food only | Notes |\n| :--- | :---: | :---: | :--- |\n| 2026-12-19 | x | x | ok |\n| 2026-12-20 | x |  |  |\n| 2026-12-21 | x |  | local note |\n"
+	habitsOrig := "# Daily Habits\n\n## Log\n\n| Date | Gym | Home cooked | Notes |\n| :--- | :---: | :---: | :--- |\n| 2026-12-19 | x | x | ok |\n| 2026-12-20 | x |  |  |\n| 2026-12-21 | x |  | local note |\n"
 	habitsPath := filepath.Join(vaultDir, "Health", "Daily Habits.md")
 	if err := os.WriteFile(habitsPath, []byte(habitsOrig), 0o644); err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func TestDryRunNoServerWritesAndUnchangedFiles(t *testing.T) {
 			Cursor: 6,
 			HabitEntries: []syncmodel.HabitEntry{
 				{Date: "2026-12-21", HabitID: "gym", Value: "-", UpdatedAt: 1000},
-				{Date: "2026-12-21", HabitID: "home-food-only", Value: "x", UpdatedAt: 1000},
+				{Date: "2026-12-21", HabitID: "home-cooked", Value: "x", UpdatedAt: 1000},
 			},
 			Reminders: []syncmodel.Reminder{
 				{ID: "r1", Title: "Buy milk", UpdatedAt: 1000},
