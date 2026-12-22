@@ -6,6 +6,7 @@ import 'screens/habits_screen.dart';
 import 'screens/lists_screens.dart';
 import 'screens/quick_add_sheet.dart';
 import 'screens/settings_screen.dart';
+import 'screens/stats_screen.dart';
 import 'screens/today_screen.dart';
 
 /// Main navigation shell for Tasks (Today, Upcoming, Someday, Habits, Settings).
@@ -37,13 +38,13 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    const titles = ['Today', 'Upcoming', 'Someday', 'Habits', 'Settings'];
+    const titles = ['Today', 'Upcoming', 'Someday', 'Habits', 'Stats'];
     const screens = [
       TodayScreen(),
       UpcomingScreen(),
       SomedayScreen(),
       HabitsScreen(),
-      SettingsScreen(),
+      StatsScreen(),
     ];
 
     return Scaffold(
@@ -64,6 +65,20 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             icon: const Icon(Icons.sync),
             onPressed: () {
               ref.read(syncServiceProvider).syncNow(force: true);
+            },
+          ),
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => Scaffold(
+                    appBar: AppBar(title: const Text('Settings')),
+                    body: const SettingsScreen(),
+                  ),
+                ),
+              );
             },
           ),
         ],
@@ -101,9 +116,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             label: 'Habits',
           ),
           NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Settings',
+            icon: Icon(Icons.bar_chart_outlined),
+            selectedIcon: Icon(Icons.bar_chart),
+            label: 'Stats',
           ),
         ],
       ),

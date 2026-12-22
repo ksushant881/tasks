@@ -8,6 +8,7 @@ import 'package:tasks/ui/providers.dart';
 import 'package:tasks/ui/screens/edit_screen.dart';
 import 'package:tasks/ui/screens/lists_screens.dart';
 import 'package:tasks/ui/screens/quick_add_sheet.dart';
+import 'package:tasks/ui/screens/settings_screen.dart';
 import 'package:tasks/ui/widgets/weight_dialog.dart';
 
 import '../helpers/golden_helper.dart';
@@ -130,7 +131,6 @@ void main() {
     ('upcoming', 1),
     ('someday', 2),
     ('habits', 3),
-    ('settings', 4),
   ];
 
   for (final (tabName, tabIndex) in tabs) {
@@ -150,6 +150,26 @@ void main() {
         );
       });
     }
+  }
+
+  for (final (vName, brightness, scale) in variants) {
+    testWidgets('screen golden settings $vName', (tester) async {
+      await pumpGoldenScreen(
+        tester,
+        child: Scaffold(
+          appBar: AppBar(title: const Text('Settings')),
+          body: const SettingsScreen(),
+        ),
+        brightness: brightness,
+        textScale: scale,
+        overrides: _fixtureOverrides(),
+      );
+      await matchesTasksGolden(
+        tester,
+        find.byType(MaterialApp),
+        'goldens/settings_$vName.png',
+      );
+    });
   }
 
   for (final (vName, brightness, scale) in variants) {
