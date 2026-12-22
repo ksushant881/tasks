@@ -25,12 +25,14 @@ type Config struct {
 }
 
 type State struct {
-	Cursor     int64                        `json:"cursor"`
-	LastSyncAt string                       `json:"last_sync_at"`
-	LastError  string                       `json:"last_error,omitempty"`
-	LastMerged map[string]map[string]string `json:"last_merged"`
-	Reminders  []syncmodel.Reminder         `json:"reminders"`
-	Entries    []syncmodel.HabitEntry       `json:"entries"`
+	Cursor         int64                        `json:"cursor"`
+	LastSyncAt     string                       `json:"last_sync_at"`
+	LastError      string                       `json:"last_error,omitempty"`
+	LastMerged     map[string]map[string]string `json:"last_merged"`
+	Reminders      []syncmodel.Reminder         `json:"reminders"`
+	Entries        []syncmodel.HabitEntry       `json:"entries"`
+	JournalEntries []syncmodel.JournalEntry     `json:"journal_entries,omitempty"`
+	JournalRetries map[string]int               `json:"journal_retries,omitempty"`
 }
 
 func main() {
@@ -115,6 +117,9 @@ func loadState(dir string) State {
 	if s.LastMerged == nil {
 		s.LastMerged = map[string]map[string]string{}
 	}
+	if s.JournalRetries == nil {
+		s.JournalRetries = map[string]int{}
+	}
 	return s
 }
 
@@ -136,6 +141,10 @@ func runSync(cfgDir string, dryRun bool) error {
 }
 
 func syncWith(cfgDir string, dryRun bool, now time.Time, post postSyncFunc, out, errOut io.Writer) error {
+	return syncWithDeps(cfgDir, dryRun, now, post, defaultJournalDeps(), out, errOut)
+}
+
+func syncWithDeps(cfgDir string, dryRun bool, now time.Time, post postSyncFunc, deps journalDeps, out, errOut io.Writer) error {
 	cfg, token, err := loadConfigAndToken(cfgDir)
 	if err != nil {
 		return err
@@ -178,6 +187,7 @@ func syncWith(cfgDir string, dryRun bool, now time.Time, post postSyncFunc, out,
 
 	mergedReminders := mergeRemindersCache(state.Reminders, resp.Reminders, resp.FullResync)
 	mergedEntries := mergeEntriesCache(state.Entries, resp.HabitEntries)
+	mergedJournal := mergeJournalCache(state.JournalEntries, resp.JournalEntries, resp.FullResync)
 
 	cutoffDate := now.AddDate(0, 0, -14).Format("2006-01-02")
 	mergeRes := vault.ThreeWayMerge(table, mergedEntries, state.LastMerged, cutoffDate, nowMs)
@@ -221,6 +231,9 @@ func syncWith(cfgDir string, dryRun bool, now time.Time, post postSyncFunc, out,
 				fmt.Fprint(out, diff)
 			}
 		}
+		if _, err := processJournalSync(cfg, token, true, now, &resp.Cursor, mergedJournal, state.JournalRetries, post, deps, out, errOut); err != nil {
+			return err
+		}
 		return nil
 	}
 
@@ -248,12 +261,18 @@ func syncWith(cfgDir string, dryRun bool, now time.Time, post postSyncFunc, out,
 		}
 	}
 
+	mergedJournal, err = processJournalSync(cfg, token, false, now, &resp.Cursor, mergedJournal, state.JournalRetries, post, deps, out, errOut)
+	if err != nil {
+		return err
+	}
+
 	state.Cursor = resp.Cursor
 	state.LastSyncAt = now.Format(time.RFC3339)
 	state.LastError = ""
 	state.LastMerged = mergeRes.UpdatedState
 	state.Reminders = mergedReminders
 	state.Entries = mergedEntries
+	state.JournalEntries = mergedJournal
 	return saveState(cfgDir, state)
 }
 
