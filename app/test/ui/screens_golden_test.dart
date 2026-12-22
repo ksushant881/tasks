@@ -100,6 +100,32 @@ List<Override> _fixtureOverrides() {
     ),
   ];
 
+  final journalEntries = [
+    JournalEntry(
+      id: 'j1',
+      kind: 'journal',
+      date: '2026-12-18',
+      createdAt: fixedTestNow
+          .subtract(const Duration(hours: 2))
+          .millisecondsSinceEpoch,
+      text: 'Finished the evening run and cooked dinner at home.',
+      audioId: 'a1',
+      audioSeconds: 42,
+      transcriptStatus: 'done',
+      updatedAt: 1000,
+    ),
+    JournalEntry(
+      id: 'j2',
+      kind: 'good_thing',
+      date: '2026-12-18',
+      createdAt: fixedTestNow
+          .subtract(const Duration(hours: 1))
+          .millisecondsSinceEpoch,
+      text: 'Caught up with an old college friend over coffee.',
+      updatedAt: 1000,
+    ),
+  ];
+
   const settings = SettingsState(
     serverUrl: 'https://tasks.example.com',
     hasToken: true,
@@ -114,6 +140,9 @@ List<Override> _fixtureOverrides() {
     liveRemindersProvider.overrideWith((ref) => Stream.value(reminders)),
     activeHabitsProvider.overrideWith((ref) => Stream.value(habits)),
     habitEntriesProvider.overrideWith((ref) => Stream.value(entries)),
+    liveJournalEntriesProvider.overrideWith(
+      (ref) => Stream.value(journalEntries),
+    ),
     settingsStateProvider.overrideWith((ref) async => settings),
   ];
 }
@@ -129,7 +158,7 @@ void main() {
   final tabs = <(String, int)>[
     ('today', 0),
     ('upcoming', 1),
-    ('someday', 2),
+    ('journal', 2),
     ('habits', 3),
   ];
 
@@ -150,6 +179,26 @@ void main() {
         );
       });
     }
+  }
+
+  for (final (vName, brightness, scale) in variants) {
+    testWidgets('screen golden someday $vName', (tester) async {
+      await pumpGoldenScreen(
+        tester,
+        child: Scaffold(
+          appBar: AppBar(title: const Text('Someday')),
+          body: const SomedayScreen(),
+        ),
+        brightness: brightness,
+        textScale: scale,
+        overrides: _fixtureOverrides(),
+      );
+      await matchesTasksGolden(
+        tester,
+        find.byType(MaterialApp),
+        'goldens/someday_$vName.png',
+      );
+    });
   }
 
   for (final (vName, brightness, scale) in variants) {

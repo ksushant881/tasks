@@ -74,6 +74,7 @@ List<Override> _statsOverrides() {
     liveRemindersProvider.overrideWith((_) => Stream.value(reminders)),
     activeHabitsProvider.overrideWith((_) => Stream.value(habits)),
     habitEntriesProvider.overrideWith((_) => Stream.value(entries)),
+    liveJournalEntriesProvider.overrideWith((_) => Stream.value(const [])),
   ];
 }
 

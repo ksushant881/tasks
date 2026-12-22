@@ -333,7 +333,7 @@ class TasksWidget : GlanceAppWidget() {
         modifier: GlanceModifier,
     ) {
         Column(modifier = modifier) {
-            HeaderRow(context, state)
+            HeaderRow(context, state, showMic = true)
             Spacer(modifier = GlanceModifier.height(8.dp))
             HabitRow(context, state, showLabels = true)
             Spacer(modifier = GlanceModifier.height(8.dp))
@@ -378,7 +378,12 @@ class TasksWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun HeaderRow(context: Context, state: WidgetState, ringSizeDp: Int = 42) {
+    private fun HeaderRow(
+        context: Context,
+        state: WidgetState,
+        ringSizeDp: Int = 42,
+        showMic: Boolean = false,
+    ) {
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -422,6 +427,33 @@ class TasksWidget : GlanceAppWidget() {
                     ),
                     maxLines = 1,
                 )
+            }
+            if (showMic) {
+                Box(
+                    modifier = GlanceModifier
+                        .size(48.dp)
+                        .background(GlanceTheme.colors.secondaryContainer)
+                        .cornerRadius(24.dp)
+                        .semantics { contentDescription = "Record voice journal" }
+                        .clickable(
+                            actionStartActivity(
+                                Intent(context, MainActivity::class.java).apply {
+                                    data = android.net.Uri.parse("tasks://journal/record")
+                                },
+                            ),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Mic",
+                        style = TextStyle(
+                            color = GlanceTheme.colors.onSecondaryContainer,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                }
+                Spacer(modifier = GlanceModifier.width(6.dp))
             }
             Box(
                 modifier = GlanceModifier

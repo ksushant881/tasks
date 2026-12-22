@@ -71,5 +71,9 @@ void main() {
     final grouped = groupReminders(all, DateTime(2026, 12, 22, 12, 0));
     expect(grouped.noDate.map((r) => r.id), equals(['r-undated']));
     expect(grouped.someday, isEmpty);
+
+    // Verify v3 journal_entries table was created and works.
+    final j = await db.getAllJournalEntries();
+    expect(j, isEmpty);
   });
 }

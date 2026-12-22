@@ -152,6 +152,33 @@ void main() {
       expect(merged.rev, equals(7));
     });
 
+    test('journal entry LWW respects updated_at and clears dirty', () {
+      const local = JournalEntry(
+        id: 'j1',
+        kind: 'good_thing',
+        date: '2026-12-22',
+        createdAt: 1000,
+        transcriptStatus: 'pending',
+        updatedAt: 1000,
+        dirty: true,
+      );
+      const server = JournalEntry(
+        id: 'j1',
+        kind: 'good_thing',
+        date: '2026-12-22',
+        createdAt: 1000,
+        text: 'Had a great walk',
+        transcriptStatus: 'done',
+        updatedAt: 2000,
+        rev: 8,
+      );
+
+      final merged = mergeJournalEntry(local, server);
+      expect(merged.text, equals('Had a great walk'));
+      expect(merged.transcriptStatus, equals('done'));
+      expect(merged.dirty, isFalse);
+    });
+
     test('prepareFullPush resets cursor and marks all rows dirty', () {
       final plan = prepareFullPush(
         reminders: const [

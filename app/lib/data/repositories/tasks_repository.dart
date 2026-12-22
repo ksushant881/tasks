@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 
+import '../../domain/reminders/reminder_groups.dart';
 import '../../domain/sync/models.dart';
 import '../db/app_database.dart';
 
@@ -83,5 +84,36 @@ class TasksRepository {
     );
     await db.upsertHabitEntry(entry);
     return entry;
+  }
+
+  Future<JournalEntry> createJournalEntry({
+    required String kind,
+    String text = '',
+    String? audioId,
+    int? audioSeconds,
+  }) async {
+    final current = now();
+    final ms = current.millisecondsSinceEpoch;
+    final entry = JournalEntry(
+      id: _uuid.v4(),
+      kind: kind,
+      date: formatIsoDate(current),
+      createdAt: ms,
+      text: text.trim(),
+      audioId: audioId,
+      audioSeconds: audioSeconds,
+      transcriptStatus: audioId != null ? 'pending' : 'none',
+      updatedAt: ms,
+      dirty: true,
+    );
+    await db.upsertJournalEntry(entry);
+    return entry;
+  }
+
+  Future<JournalEntry> deleteJournalEntry(JournalEntry entry) async {
+    final ms = now().millisecondsSinceEpoch;
+    final updated = entry.copyWith(deleted: true, updatedAt: ms, dirty: true);
+    await db.upsertJournalEntry(updated);
+    return updated;
   }
 }

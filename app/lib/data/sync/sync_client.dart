@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -32,6 +33,7 @@ class SyncClient {
     required int since,
     required List<Reminder> reminders,
     required List<HabitEntry> habitEntries,
+    List<JournalEntry> journalEntries = const [],
   }) async {
     final normalized = baseUrl.endsWith('/')
         ? baseUrl.substring(0, baseUrl.length - 1)
@@ -44,6 +46,7 @@ class SyncClient {
       'reminders': [for (final r in reminders) r.toSyncJson()],
       'habits': const <dynamic>[],
       'habit_entries': [for (final e in habitEntries) e.toSyncJson()],
+      'journal_entries': [for (final j in journalEntries) j.toSyncJson()],
     });
 
     try {
@@ -71,6 +74,35 @@ class SyncClient {
       return SyncCallResult.error('Server error (${resp.statusCode})');
     } on Exception catch (e) {
       return SyncCallResult.error('Sync failed: $e');
+    }
+  }
+
+  /// Uploads a recorded m4a file to `PUT /api/v1/audio/{audioId}`.
+  Future<bool> uploadAudio({
+    required String baseUrl,
+    required String token,
+    required String audioId,
+    required File file,
+  }) async {
+    final normalized = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
+    final uri = Uri.parse('$normalized/api/v1/audio/$audioId');
+    try {
+      final bytes = await file.readAsBytes();
+      final resp = await _client
+          .put(
+            uri,
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'audio/mp4',
+            },
+            body: bytes,
+          )
+          .timeout(const Duration(seconds: 60));
+      return resp.statusCode == 200;
+    } on Exception {
+      return false;
     }
   }
 }

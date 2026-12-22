@@ -192,4 +192,42 @@ void main() {
     expect(sentCount, equals(1));
     expect(await db.getCursor(), equals(43));
   });
+
+  test('syncs journal entries and marks them clean', () async {
+    await repo.createJournalEntry(
+      kind: 'good_thing',
+      text: 'Great walk outside',
+    );
+    expect(await db.getDirtyJournalEntries(), hasLength(1));
+
+    int? sentJournalCount;
+    final mockClient = MockClient((req) async {
+      final body = jsonDecode(req.body) as Map<String, dynamic>;
+      final journals = body['journal_entries'] as List<dynamic>;
+      sentJournalCount = journals.length;
+      return http.Response(
+        jsonEncode({
+          'cursor': 10,
+          'reminders': <dynamic>[],
+          'habits': <dynamic>[],
+          'habit_entries': <dynamic>[],
+          'journal_entries': [
+            {...journals.first as Map<String, dynamic>, 'rev': 1},
+          ],
+        }),
+        200,
+      );
+    });
+
+    final service = SyncService(
+      db: db,
+      settings: settings,
+      client: SyncClient(mockClient),
+      now: () => now,
+    );
+    final res = await service.syncNow();
+    expect(res.isOk, isTrue);
+    expect(sentJournalCount, equals(1));
+    expect(await db.getDirtyJournalEntries(), isEmpty);
+  });
 }

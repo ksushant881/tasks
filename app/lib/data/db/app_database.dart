@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -90,16 +91,49 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
+
+  final StreamController<void> _journalChanges =
+      StreamController<void>.broadcast();
+
+  static const _createJournalSql = '''
+    CREATE TABLE IF NOT EXISTS journal_entries (
+      id TEXT NOT NULL PRIMARY KEY,
+      kind TEXT NOT NULL,
+      date TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      text TEXT NOT NULL DEFAULT '',
+      audio_id TEXT NULL,
+      audio_seconds INTEGER NULL,
+      transcript_status TEXT NOT NULL DEFAULT 'none',
+      deleted INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL,
+      rev INTEGER NOT NULL DEFAULT 0,
+      dirty INTEGER NOT NULL DEFAULT 1
+    );
+  ''';
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) async {
+      await m.createAll();
+      await customStatement(_createJournalSql);
+    },
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.addColumn(reminders, reminders.someday);
       }
+      if (from < 3) {
+        await customStatement(_createJournalSql);
+      }
     },
   );
+
+  @override
+  Future<void> close() async {
+    await _journalChanges.close();
+    return super.close();
+  }
 
   Future<String?> getMeta(String key) async {
     final row = await (select(
@@ -191,17 +225,92 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
+  Future<List<domain.JournalEntry>> getAllJournalEntries() async {
+    final rows = await customSelect(
+      'SELECT id, kind, date, created_at, text, audio_id, audio_seconds, '
+      'transcript_status, deleted, updated_at, rev, dirty '
+      'FROM journal_entries ORDER BY created_at DESC',
+    ).get();
+    return [for (final r in rows) _toDomainJournal(r)];
+  }
+
+  Future<List<domain.JournalEntry>> getDirtyJournalEntries() async {
+    final rows = await customSelect(
+      'SELECT id, kind, date, created_at, text, audio_id, audio_seconds, '
+      'transcript_status, deleted, updated_at, rev, dirty '
+      'FROM journal_entries WHERE dirty = 1',
+    ).get();
+    return [for (final r in rows) _toDomainJournal(r)];
+  }
+
+  Future<void> upsertJournalEntry(domain.JournalEntry j) async {
+    await customInsert(
+      'INSERT INTO journal_entries '
+      '(id, kind, date, created_at, text, audio_id, audio_seconds, '
+      'transcript_status, deleted, updated_at, rev, dirty) '
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) '
+      'ON CONFLICT(id) DO UPDATE SET '
+      'kind = excluded.kind, date = excluded.date, '
+      'created_at = excluded.created_at, text = excluded.text, '
+      'audio_id = excluded.audio_id, audio_seconds = excluded.audio_seconds, '
+      'transcript_status = excluded.transcript_status, '
+      'deleted = excluded.deleted, updated_at = excluded.updated_at, '
+      'rev = excluded.rev, dirty = excluded.dirty',
+      variables: [
+        Variable.withString(j.id),
+        Variable.withString(j.kind),
+        Variable.withString(j.date),
+        Variable.withInt(j.createdAt),
+        Variable.withString(j.text),
+        Variable<String>(j.audioId),
+        Variable<int>(j.audioSeconds),
+        Variable.withString(j.transcriptStatus),
+        Variable.withInt(j.deleted ? 1 : 0),
+        Variable.withInt(j.updatedAt),
+        Variable.withInt(j.rev),
+        Variable.withInt(j.dirty ? 1 : 0),
+      ],
+    );
+    if (!_journalChanges.isClosed) _journalChanges.add(null);
+  }
+
+  Stream<List<domain.JournalEntry>> watchLiveJournalEntries() async* {
+    yield (await getAllJournalEntries()).where((e) => !e.deleted).toList();
+    await for (final _ in _journalChanges.stream) {
+      yield (await getAllJournalEntries()).where((e) => !e.deleted).toList();
+    }
+  }
+
+  static domain.JournalEntry _toDomainJournal(QueryRow r) {
+    return domain.JournalEntry(
+      id: r.read<String>('id'),
+      kind: r.read<String>('kind'),
+      date: r.read<String>('date'),
+      createdAt: r.read<int>('created_at'),
+      text: r.read<String>('text'),
+      audioId: r.readNullable<String>('audio_id'),
+      audioSeconds: r.readNullable<int>('audio_seconds'),
+      transcriptStatus: r.read<String>('transcript_status'),
+      deleted: r.read<int>('deleted') != 0,
+      updatedAt: r.read<int>('updated_at'),
+      rev: r.read<int>('rev'),
+      dirty: r.read<int>('dirty') != 0,
+    );
+  }
+
   /// Applies a server sync response atomically in one SQLite transaction.
   Future<void> applySyncResult(domain.SyncResponse response) async {
     await transaction(() async {
       final localReminders = await getAllReminders();
       final localEntries = await getAllHabitEntries();
+      final localJournal = await getAllJournalEntries();
       final existingHabits = await getAllHabits();
       final shortByHabit = {for (final h in existingHabits) h.id: h.shortLabel};
 
       final merged = applySyncResponse(
         localReminders: localReminders,
         localEntries: localEntries,
+        localJournal: localJournal,
         response: response,
       );
 
@@ -235,6 +344,9 @@ class AppDatabase extends _$AppDatabase {
       for (final e in merged.entries) {
         await upsertHabitEntry(e);
       }
+      for (final j in merged.journalEntries) {
+        await upsertJournalEntry(j);
+      }
 
       await setMeta('cursor', merged.cursor.toString());
     });
@@ -245,15 +357,20 @@ class AppDatabase extends _$AppDatabase {
     await transaction(() async {
       final localReminders = await getAllReminders();
       final localEntries = await getAllHabitEntries();
+      final localJournal = await getAllJournalEntries();
       final plan = prepareFullPush(
         reminders: localReminders,
         entries: localEntries,
+        journalEntries: localJournal,
       );
       for (final r in plan.reminders) {
         await upsertReminder(r);
       }
       for (final e in plan.entries) {
         await upsertHabitEntry(e);
+      }
+      for (final j in plan.journalEntries) {
+        await upsertJournalEntry(j);
       }
       await setMeta('cursor', plan.cursor.toString());
     });

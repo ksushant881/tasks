@@ -61,6 +61,10 @@ final habitEntriesProvider = StreamProvider<List<HabitEntry>>((ref) {
   return ref.watch(databaseProvider).watchAllHabitEntries();
 });
 
+final liveJournalEntriesProvider = StreamProvider<List<JournalEntry>>((ref) {
+  return ref.watch(databaseProvider).watchLiveJournalEntries();
+});
+
 final settingsStateProvider = FutureProvider<SettingsState>((ref) {
   return ref.watch(settingsStoreProvider).load();
 });

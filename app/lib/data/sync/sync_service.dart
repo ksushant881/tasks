@@ -1,3 +1,7 @@
+import 'dart:io';
+
+import 'package:path_provider/path_provider.dart';
+
 import '../../domain/sync/merge.dart';
 import '../db/app_database.dart';
 import '../notifications/notification_service.dart';
@@ -39,6 +43,34 @@ class SyncService {
     final cursor = await db.getCursor();
     final dirtyReminders = await db.getDirtyReminders();
     final dirtyEntries = await db.getDirtyHabitEntries();
+    final dirtyJournal = await db.getDirtyJournalEntries();
+
+    Directory? audioDir;
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      audioDir = Directory('${docs.path}/journal_audio');
+    } on Object {
+      // Unavailable in pure unit tests without path_provider binding.
+    }
+
+    final readyJournal = <dynamic>[];
+    for (final j in dirtyJournal) {
+      if (j.audioId != null &&
+          j.transcriptStatus == 'pending' &&
+          audioDir != null) {
+        final f = File('${audioDir.path}/${j.audioId}.m4a');
+        if (await f.exists()) {
+          final ok = await client.uploadAudio(
+            baseUrl: cfg.serverUrl,
+            token: token,
+            audioId: j.audioId!,
+            file: f,
+          );
+          if (!ok) continue; // Keep dirty; retry next sync.
+        }
+      }
+      readyJournal.add(j);
+    }
 
     final result = await client.sync(
       baseUrl: cfg.serverUrl,
@@ -46,10 +78,25 @@ class SyncService {
       since: cursor,
       reminders: dirtyReminders,
       habitEntries: dirtyEntries,
+      journalEntries: readyJournal.cast(),
     );
 
     if (result.isOk) {
       await db.applySyncResult(result.response!);
+      if (audioDir != null && await audioDir.exists()) {
+        final allJournal = await db.getAllJournalEntries();
+        const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+        for (final j in allJournal) {
+          if (j.audioId != null &&
+              j.transcriptStatus == 'done' &&
+              nowMs - j.updatedAt >= sevenDaysMs) {
+            final f = File('${audioDir.path}/${j.audioId}.m4a');
+            if (await f.exists()) {
+              await f.delete();
+            }
+          }
+        }
+      }
       await db.setMeta('last_sync_at', nowMs.toString());
       await db.setMeta('failure_count', '0');
       await db.setMeta('next_retry_at', '0');

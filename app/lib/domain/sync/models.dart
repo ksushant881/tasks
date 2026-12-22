@@ -182,6 +182,91 @@ class HabitEntry {
   }
 }
 
+/// Daily voice/text journal or good-thing entry.
+class JournalEntry {
+  const JournalEntry({
+    required this.id,
+    required this.kind,
+    required this.date,
+    required this.createdAt,
+    this.text = '',
+    this.audioId,
+    this.audioSeconds,
+    this.transcriptStatus = 'none',
+    this.deleted = false,
+    required this.updatedAt,
+    this.rev = 0,
+    this.dirty = false,
+  });
+
+  final String id;
+  final String kind; // 'journal' | 'good_thing'
+  final String date;
+  final int createdAt;
+  final String text;
+  final String? audioId;
+  final int? audioSeconds;
+  final String transcriptStatus; // 'none' | 'pending' | 'done' | 'failed'
+  final bool deleted;
+  final int updatedAt;
+  final int rev;
+  final bool dirty;
+
+  JournalEntry copyWith({
+    String? text,
+    String? transcriptStatus,
+    bool? deleted,
+    int? updatedAt,
+    int? rev,
+    bool? dirty,
+  }) {
+    return JournalEntry(
+      id: id,
+      kind: kind,
+      date: date,
+      createdAt: createdAt,
+      text: text ?? this.text,
+      audioId: audioId,
+      audioSeconds: audioSeconds,
+      transcriptStatus: transcriptStatus ?? this.transcriptStatus,
+      deleted: deleted ?? this.deleted,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rev: rev ?? this.rev,
+      dirty: dirty ?? this.dirty,
+    );
+  }
+
+  Map<String, dynamic> toSyncJson() => {
+    'id': id,
+    'kind': kind,
+    'date': date,
+    'created_at': createdAt,
+    'text': text,
+    'audio_id': audioId,
+    'audio_seconds': audioSeconds,
+    'transcript_status': transcriptStatus,
+    'deleted': deleted,
+    'updated_at': updatedAt,
+  };
+
+  factory JournalEntry.fromSyncJson(Map<String, dynamic> json) {
+    return JournalEntry(
+      id: json['id'] as String,
+      kind: json['kind'] as String,
+      date: json['date'] as String,
+      createdAt: (json['created_at'] as num).toInt(),
+      text: (json['text'] as String?) ?? '',
+      audioId: json['audio_id'] as String?,
+      audioSeconds: (json['audio_seconds'] as num?)?.toInt(),
+      transcriptStatus: (json['transcript_status'] as String?) ?? 'none',
+      deleted: (json['deleted'] as bool?) ?? false,
+      updatedAt: (json['updated_at'] as num).toInt(),
+      rev: (json['rev'] as num?)?.toInt() ?? 0,
+      dirty: false,
+    );
+  }
+}
+
 /// Payload returned by POST /api/v1/sync.
 class SyncResponse {
   const SyncResponse({
@@ -190,6 +275,7 @@ class SyncResponse {
     this.reminders = const [],
     this.habits = const [],
     this.habitEntries = const [],
+    this.journalEntries = const [],
   });
 
   final int cursor;
@@ -197,6 +283,7 @@ class SyncResponse {
   final List<Reminder> reminders;
   final List<Habit> habits;
   final List<HabitEntry> habitEntries;
+  final List<JournalEntry> journalEntries;
 
   factory SyncResponse.fromJson(Map<String, dynamic> json) {
     return SyncResponse(
@@ -215,6 +302,11 @@ class SyncResponse {
       habitEntries:
           (json['habit_entries'] as List<dynamic>?)
               ?.map((e) => HabitEntry.fromSyncJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
+      journalEntries:
+          (json['journal_entries'] as List<dynamic>?)
+              ?.map((e) => JournalEntry.fromSyncJson(e as Map<String, dynamic>))
               .toList() ??
           const [],
     );

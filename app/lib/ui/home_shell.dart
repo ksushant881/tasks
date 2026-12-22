@@ -3,13 +3,14 @@ import 'package:material_ui/material_ui.dart';
 
 import 'providers.dart';
 import 'screens/habits_screen.dart';
+import 'screens/journal_screen.dart';
 import 'screens/lists_screens.dart';
 import 'screens/quick_add_sheet.dart';
 import 'screens/settings_screen.dart';
 import 'screens/stats_screen.dart';
 import 'screens/today_screen.dart';
 
-/// Main navigation shell for Tasks (Today, Upcoming, Someday, Habits, Settings).
+/// Main navigation shell for Tasks (Today, Upcoming, Journal, Habits, Stats).
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key, this.initialIndex = 0});
 
@@ -38,11 +39,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    const titles = ['Today', 'Upcoming', 'Someday', 'Habits', 'Stats'];
+    const titles = ['Today', 'Upcoming', 'Journal', 'Habits', 'Stats'];
     const screens = [
       TodayScreen(),
       UpcomingScreen(),
-      SomedayScreen(),
+      JournalScreen(),
       HabitsScreen(),
       StatsScreen(),
     ];
@@ -51,6 +52,20 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       appBar: AppBar(
         title: Text(titles[_index]),
         actions: [
+          IconButton(
+            tooltip: 'Someday',
+            icon: const Icon(Icons.inbox_outlined),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => Scaffold(
+                    appBar: AppBar(title: const Text('Someday')),
+                    body: const SomedayScreen(),
+                  ),
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Done reminders',
             icon: const Icon(Icons.history),
@@ -106,9 +121,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             label: 'Upcoming',
           ),
           NavigationDestination(
-            icon: Icon(Icons.inbox_outlined),
-            selectedIcon: Icon(Icons.inbox),
-            label: 'Someday',
+            icon: Icon(Icons.mic_none_outlined),
+            selectedIcon: Icon(Icons.mic),
+            label: 'Journal',
           ),
           NavigationDestination(
             icon: Icon(Icons.track_changes_outlined),

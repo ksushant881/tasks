@@ -7,12 +7,14 @@ class MergedSyncState {
     required this.reminders,
     required this.habits,
     required this.entries,
+    this.journalEntries = const [],
   });
 
   final int cursor;
   final List<Reminder> reminders;
   final List<Habit> habits;
   final List<HabitEntry> entries;
+  final List<JournalEntry> journalEntries;
 }
 
 /// Plan produced by "Send everything to the server".
@@ -21,11 +23,13 @@ class FullPushPlan {
     required this.cursor,
     required this.reminders,
     required this.entries,
+    this.journalEntries = const [],
   });
 
   final int cursor;
   final List<Reminder> reminders;
   final List<HabitEntry> entries;
+  final List<JournalEntry> journalEntries;
 }
 
 /// Merges a server reminder against a local reminder using last-writer-wins.
@@ -45,11 +49,20 @@ HabitEntry mergeHabitEntry(HabitEntry? local, HabitEntry server) {
   return local;
 }
 
+/// Merges a server journal entry against a local entry using last-writer-wins.
+JournalEntry mergeJournalEntry(JournalEntry? local, JournalEntry server) {
+  if (local == null || !local.dirty || server.updatedAt >= local.updatedAt) {
+    return server.copyWith(dirty: false);
+  }
+  return local;
+}
+
 /// Applies [response] to [localReminders] and [localEntries], handling
 /// `full_resync` tombstone purges while preserving unsynced dirty edits.
 MergedSyncState applySyncResponse({
   required List<Reminder> localReminders,
   required List<HabitEntry> localEntries,
+  List<JournalEntry> localJournal = const [],
   required SyncResponse response,
 }) {
   final reminderMap = <String, Reminder>{};
@@ -78,11 +91,28 @@ MergedSyncState applySyncResponse({
     entryMap[key] = mergeHabitEntry(entryMap[key], srv);
   }
 
+  final journalMap = <String, JournalEntry>{};
+  if (!response.fullResync) {
+    for (final j in localJournal) {
+      journalMap[j.id] = j;
+    }
+  } else {
+    for (final j in localJournal) {
+      if (j.dirty) {
+        journalMap[j.id] = j;
+      }
+    }
+  }
+  for (final srv in response.journalEntries) {
+    journalMap[srv.id] = mergeJournalEntry(journalMap[srv.id], srv);
+  }
+
   return MergedSyncState(
     cursor: response.cursor,
     reminders: reminderMap.values.toList(),
     habits: response.habits,
     entries: entryMap.values.toList(),
+    journalEntries: journalMap.values.toList(),
   );
 }
 
@@ -90,11 +120,13 @@ MergedSyncState applySyncResponse({
 FullPushPlan prepareFullPush({
   required List<Reminder> reminders,
   required List<HabitEntry> entries,
+  List<JournalEntry> journalEntries = const [],
 }) {
   return FullPushPlan(
     cursor: 0,
     reminders: [for (final r in reminders) r.copyWith(dirty: true)],
     entries: [for (final e in entries) e.copyWith(dirty: true)],
+    journalEntries: [for (final j in journalEntries) j.copyWith(dirty: true)],
   );
 }
 
