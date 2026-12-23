@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- New look: Tasks' own green and amber palette in light and dark (no longer taken from the wallpaper), on the app and the home-screen widget; `dynamic_color` removed.
+- `Today`: summary card with the date, what is left and a habit progress ring; reminders grouped in cards; habits as round tick buttons.
+- `Habits`: progress card, habit cards with streak and last-7-days dots (long-press a card to change its mark), filled 7-day grid.
+- `Upcoming`, `Someday` and `Done` show reminders in cards under readable date headings.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added
