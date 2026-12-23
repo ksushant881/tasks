@@ -270,7 +270,9 @@ class _RecordOrTypeSheetState extends ConsumerState<_RecordOrTypeSheet> {
   String? _audioId;
   String? _audioPath;
 
-  int get _maxSeconds => widget.kind == 'good_thing' ? 60 : 900;
+  // 10 min at 32 kbps is about 2.4 MB, which uploads within the 60 s
+  // proxy read timeout even on a slow (50 KB/s) mobile connection.
+  int get _maxSeconds => widget.kind == 'good_thing' ? 60 : 600;
 
   @override
   void dispose() {
