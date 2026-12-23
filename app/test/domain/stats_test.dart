@@ -269,4 +269,108 @@ void main() {
       expect(rStats.completedPerWeek[6].count, equals(3)); // week of Dec 14..20
     },
   );
+
+  test('defaultReviewYear returns previous year in January only', () {
+    expect(defaultReviewYear(DateTime(2026, 12, 31, 23, 59)), equals(2026));
+    expect(defaultReviewYear(DateTime(2027, 1, 1, 0, 0)), equals(2026));
+    expect(defaultReviewYear(DateTime(2027, 1, 31, 23, 59)), equals(2026));
+    expect(defaultReviewYear(DateTime(2027, 2, 1, 0, 0)), equals(2027));
+  });
+
+  test('earliestDataYear finds minimum year across non-deleted data', () {
+    final jan2027 = DateTime(2027, 1, 1);
+    expect(
+      earliestDataYear(
+        now: jan2027,
+        entries: const [],
+        journalEntries: const [],
+        reminders: const [],
+      ),
+      equals(2027),
+    );
+
+    const deletedJournal = JournalEntry(
+      id: 'j-del',
+      kind: 'journal',
+      date: '2020-05-01',
+      createdAt: 1,
+      deleted: true,
+      updatedAt: 1,
+    );
+    const activeJournal = JournalEntry(
+      id: 'j-ok',
+      kind: 'good_thing',
+      date: '2025-03-10',
+      createdAt: 1,
+      updatedAt: 1,
+    );
+    final completedReminder = Reminder(
+      id: 'r-done',
+      title: 'Old task',
+      completedAt: DateTime(2024, 11, 2, 9).millisecondsSinceEpoch,
+      updatedAt: 1,
+    );
+    const habitEntry = HabitEntry(
+      date: '2026-01-05',
+      habitId: 'reading',
+      value: 'x',
+      updatedAt: 1,
+    );
+
+    expect(
+      earliestDataYear(
+        now: jan2027,
+        entries: const [habitEntry],
+        journalEntries: [deletedJournal, activeJournal],
+        reminders: [completedReminder],
+      ),
+      equals(2024),
+    );
+  });
+
+  test(
+    'computeYearInReview uses today for current year and Dec 31 for past year',
+    () {
+      final dec24 = DateTime(2026, 12, 24, 10, 0);
+      final entries = [
+        for (var d = 1; d <= 24; d++)
+          HabitEntry(
+            date: '2026-12-${d.toString().padLeft(2, '0')}',
+            habitId: 'reading',
+            value: 'x',
+            updatedAt: 1,
+          ),
+        // Past year 2025 ticked Dec 1..29, missed Dec 30
+        for (var d = 1; d <= 29; d++)
+          HabitEntry(
+            date: '2025-12-${d.toString().padLeft(2, '0')}',
+            habitId: 'reading',
+            value: 'x',
+            updatedAt: 1,
+          ),
+      ];
+
+      final currentReview = computeYearInReview(
+        year: 2026,
+        now: dec24,
+        habits: const [reading],
+        entries: entries,
+        reminders: const [],
+      );
+      expect(currentReview.habitStats, hasLength(1));
+      expect(currentReview.habitStats.first.currentStreak, equals(24));
+      expect(currentReview.habitStats.first.monthPct, closeTo(1.0, 0.001));
+
+      final pastReview = computeYearInReview(
+        year: 2025,
+        now: dec24,
+        habits: const [reading],
+        entries: entries,
+        reminders: const [],
+      );
+      // 2025-12-30 was missed, so currentStreak at 2025-12-31 is 0.
+      expect(pastReview.habitStats.first.currentStreak, equals(0));
+      expect(pastReview.habitStats.first.bestStreak, equals(29));
+    },
+  );
 }

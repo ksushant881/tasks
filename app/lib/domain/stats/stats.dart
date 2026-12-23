@@ -105,6 +105,7 @@ class YearInReviewStats {
   const YearInReviewStats({
     required this.year,
     required this.bestStreaks,
+    this.habitStats = const [],
     this.weightStart,
     this.weightEnd,
     required this.remindersDone,
@@ -113,10 +114,46 @@ class YearInReviewStats {
 
   final int year;
   final Map<String, int> bestStreaks;
+  final List<HabitStats> habitStats;
   final double? weightStart;
   final double? weightEnd;
   final int remindersDone;
   final int journalDays;
+}
+
+/// Returns the default review year: previous year in January, current year Feb-Dec.
+int defaultReviewYear(DateTime now) => now.month == 1 ? now.year - 1 : now.year;
+
+/// Returns the earliest year with any habit, journal, or completed reminder data,
+/// falling back to [now.year] when no data exists.
+int earliestDataYear({
+  required DateTime now,
+  required List<HabitEntry> entries,
+  required List<JournalEntry> journalEntries,
+  required List<Reminder> reminders,
+}) {
+  int? earliest;
+  void consider(int? y) {
+    if (y == null) return;
+    if (earliest == null || y < earliest!) earliest = y;
+  }
+
+  for (final e in entries) {
+    if (e.date.length >= 4) {
+      consider(int.tryParse(e.date.substring(0, 4)));
+    }
+  }
+  for (final j in journalEntries) {
+    if (!j.deleted && j.date.length >= 4) {
+      consider(int.tryParse(j.date.substring(0, 4)));
+    }
+  }
+  for (final r in reminders) {
+    if (!r.deleted && r.completedAt != null) {
+      consider(DateTime.fromMillisecondsSinceEpoch(r.completedAt!).year);
+    }
+  }
+  return earliest ?? now.year;
 }
 
 /// Computes per-habit streaks, completion percentages, heatmaps, and most missed weekday.
@@ -399,19 +436,22 @@ ReminderStats computeReminderStats({
 /// Computes the Year in Review summary for [year].
 YearInReviewStats computeYearInReview({
   required int year,
+  required DateTime now,
   required List<Habit> habits,
   required List<HabitEntry> entries,
   required List<Reminder> reminders,
   int journalDays = 0,
 }) {
-  final yearEnd = DateTime(year, 12, 31);
+  final reviewEnd = year == now.year
+      ? DateTime(now.year, now.month, now.day)
+      : DateTime(year, 12, 31);
   final yearEntries = entries
       .where((e) => e.date.startsWith('$year-'))
       .toList();
   final hStats = computeHabitStats(
     habits: habits,
     entries: yearEntries,
-    now: yearEnd,
+    now: reviewEnd,
   );
   final bestStreaks = <String, int>{
     for (final s in hStats) s.habit.name: s.bestStreak,
@@ -440,6 +480,7 @@ YearInReviewStats computeYearInReview({
   return YearInReviewStats(
     year: year,
     bestStreaks: bestStreaks,
+    habitStats: hStats,
     weightStart: wStart,
     weightEnd: wEnd,
     remindersDone: remindersDone,
