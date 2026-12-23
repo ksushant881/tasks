@@ -74,6 +74,11 @@ func RenderDailyJournalBlock(date string, entries []syncmodel.JournalEntry, loc 
 		if text == "" && e.AudioID != nil {
 			text = fmt.Sprintf("(voice note, status: %s, %s)", e.TranscriptStatus, AudioRelPath(e.Date, *e.AudioID))
 		}
+		// Only transcribed notes are embedded: their audio has been downloaded
+		// into the vault, so the link is never broken.
+		if e.AudioID != nil && e.TranscriptStatus == "done" {
+			text += fmt.Sprintf(" ![[%s]]", AudioRelPath(e.Date, *e.AudioID))
+		}
 		if e.Kind == "good_thing" {
 			fmt.Fprintf(&b, "- %s [good thing] %s\n", hhmm, text)
 		} else {

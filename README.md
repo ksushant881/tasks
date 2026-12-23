@@ -26,7 +26,7 @@ DATABASE_PATH=./tasks.db TOKEN_HASHES="phone:<sha256hex>,vault:<sha256hex>" go r
 ```sh
 cd app
 flutter pub get
-flutter build apk --release --split-per-abi
+flutter build apk --release --split-per-abi --split-debug-info=build/debug-info
 ```
 
 ### Vault sync tool (`tasks-vault`)

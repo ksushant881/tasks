@@ -111,3 +111,24 @@ func TestRenderDailyAndGoodThingsBlocks(t *testing.T) {
 		t.Fatalf("unexpected entry in yearly good things: %s", yearly)
 	}
 }
+
+func TestDailyBlockEmbedsTranscribedAudioOnly(t *testing.T) {
+	doneID := "11111111-1111-4111-8111-111111111111"
+	pendingID := "22222222-2222-4222-8222-222222222222"
+	base := time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC).UnixMilli()
+	entries := []syncmodel.JournalEntry{
+		{ID: "a", Kind: "journal", Date: "2026-12-23", CreatedAt: base, Text: "Walked to work.", AudioID: &doneID, TranscriptStatus: "done"},
+		{ID: "b", Kind: "journal", Date: "2026-12-23", CreatedAt: base + 60_000, AudioID: &pendingID, TranscriptStatus: "pending"},
+		{ID: "c", Kind: "journal", Date: "2026-12-23", CreatedAt: base + 120_000, Text: "Typed only.", TranscriptStatus: "none"},
+	}
+	daily := RenderDailyJournalBlock("2026-12-23", entries, time.UTC)
+	if !strings.Contains(daily, "- 08:00 Walked to work. ![[Journal/audio/2026-12-23-11111111.m4a]]") {
+		t.Fatalf("transcribed voice note must embed its audio: %s", daily)
+	}
+	if strings.Contains(daily, "![[Journal/audio/2026-12-23-22222222.m4a]]") {
+		t.Fatalf("pending audio is not downloaded yet and must not be embedded: %s", daily)
+	}
+	if !strings.Contains(daily, "- 08:02 Typed only.\n") {
+		t.Fatalf("typed entry must have no embed: %s", daily)
+	}
+}
