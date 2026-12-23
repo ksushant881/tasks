@@ -6,6 +6,7 @@ import 'package:timezone/timezone.dart' as tz;
 import '../../core/clock.dart';
 import '../../domain/notifications/alarm_plan.dart';
 import '../../domain/reminders/reminder_groups.dart';
+import '../../domain/wake/wake_rules.dart';
 import '../db/app_database.dart';
 import '../repositories/tasks_repository.dart';
 import '../settings/app_settings.dart';
@@ -16,11 +17,16 @@ const String reminderChannelId = 'tasks_reminders';
 const String nudgeChannelId = 'tasks_nudges';
 const int eveningNudgeNotificationId = 900001;
 const int morningWeightNotificationId = 900002;
+const int bedtimeNotificationId = 900003;
+const int wakeCheckinNotificationId = 900004;
 
 const String actionDone = 'done';
 const String actionSnooze1h = 'snooze_1h';
 const String actionTomorrow = 'tomorrow';
 const String actionWeightReply = 'weight_reply';
+const String actionGoingToBed = 'going_to_bed';
+const String actionSnooze15m = 'snooze_15m';
+const String actionImUp = 'im_up';
 
 @pragma('vm:entry-point')
 Future<void> onBackgroundNotificationResponse(
@@ -51,7 +57,48 @@ Future<bool> handleNotificationAction(
     final current = clock();
     final repo = TasksRepository(db: database, now: () => current);
 
-    if (actionId == actionWeightReply && details.input != null) {
+    if (actionId == actionImUp) {
+      final wake = await AppSettingsStore(database).loadWakeSettings();
+      final habits = await database.getAllHabits();
+      if (isWakeFeatureActive(
+        enabled: wake.enabled,
+        wakeHabitId: wake.habitId,
+        habits: habits,
+      )) {
+        final todayStr = formatIsoDate(current);
+        final entries = await database.getAllHabitEntries();
+        final existing = entries
+            .where((e) => e.date == todayStr && e.habitId == wake.habitId)
+            .firstOrNull;
+        final currentlyDone = existing?.value == 'x';
+        if (!currentlyDone &&
+            canTickWakeHabit(
+              now: current,
+              day: current,
+              goalTime: wake.goalTime,
+              graceMinutes: wake.graceMinutes,
+              currentlyDone: false,
+            )) {
+          await repo.setHabitValue(
+            date: todayStr,
+            habitId: wake.habitId!,
+            value: 'x',
+          );
+          changed = true;
+        }
+      }
+    } else if (actionId == actionSnooze15m) {
+      try {
+        await NotificationService().scheduleBedtimeSnooze(
+          current.add(const Duration(minutes: 15)),
+        );
+      } on Object {
+        // Ignored in unit tests without platform notification channel.
+      }
+      return false;
+    } else if (actionId == actionGoingToBed) {
+      return false;
+    } else if (actionId == actionWeightReply && details.input != null) {
       final parsed = double.tryParse(details.input!.trim());
       if (parsed != null && parsed >= 0 && parsed <= 500) {
         final habits = await database.getAllHabits();
@@ -198,6 +245,11 @@ class NotificationService {
       eveningNudgeTime: cfg.eveningNudgeTime,
       morningWeightEnabled: cfg.morningWeightNudgeEnabled,
       morningWeightTime: cfg.morningWeightNudgeTime,
+      wakeEnabled: cfg.wakeEnabled,
+      wakeHabitId: cfg.wakeHabitId,
+      wakeGoalTime: cfg.wakeGoalTime,
+      wakeGraceMinutes: cfg.wakeGraceMinutes,
+      wakeSleepMinutes: cfg.wakeSleepMinutes,
     );
 
     final androidPlugin = _plugin
@@ -285,5 +337,113 @@ class NotificationService {
             UILocalNotificationDateInterpretation.absoluteTime,
       );
     }
+
+    if (plan.bedtimeReminder != null) {
+      await _plugin.zonedSchedule(
+        bedtimeNotificationId,
+        'Bedtime',
+        plan.bedtimeReminder!.body,
+        tz.TZDateTime.from(plan.bedtimeReminder!.fireAt, tz.local),
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            nudgeChannelId,
+            'Habit nudges',
+            channelDescription: 'Daily habit and weight reminders',
+            importance: Importance.high,
+            priority: Priority.high,
+            actions: [
+              AndroidNotificationAction(
+                actionGoingToBed,
+                'Going to bed',
+                cancelNotification: true,
+              ),
+              AndroidNotificationAction(
+                actionSnooze15m,
+                'Snooze 15 min',
+                cancelNotification: true,
+              ),
+            ],
+          ),
+        ),
+        payload: 'wake:bedtime',
+        androidScheduleMode: scheduleMode,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    }
+
+    if (plan.wakeCheckin != null) {
+      await _plugin.zonedSchedule(
+        wakeCheckinNotificationId,
+        'Wake up',
+        'Time to get up',
+        tz.TZDateTime.from(plan.wakeCheckin!.fireAt, tz.local),
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            nudgeChannelId,
+            'Habit nudges',
+            channelDescription: 'Daily habit and weight reminders',
+            importance: Importance.high,
+            priority: Priority.high,
+            timeoutAfter: plan.wakeCheckin!.timeoutAfterMs,
+            actions: const [
+              AndroidNotificationAction(
+                actionImUp,
+                "I'm up",
+                cancelNotification: true,
+              ),
+            ],
+          ),
+        ),
+        payload: 'wake:${plan.wakeCheckin!.habitId}',
+        androidScheduleMode: scheduleMode,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+      );
+    }
+  }
+
+  Future<void> scheduleBedtimeSnooze(DateTime fireAt) async {
+    await initialize();
+    final androidPlugin = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    final canExact =
+        await androidPlugin?.canScheduleExactNotifications() ?? true;
+    final scheduleMode = canExact
+        ? AndroidScheduleMode.exactAllowWhileIdle
+        : AndroidScheduleMode.inexactAllowWhileIdle;
+    await _plugin.zonedSchedule(
+      bedtimeNotificationId,
+      'Bedtime',
+      'Bedtime in 30 min. Phone down soon.',
+      tz.TZDateTime.from(fireAt, tz.local),
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          nudgeChannelId,
+          'Habit nudges',
+          channelDescription: 'Daily habit and weight reminders',
+          importance: Importance.high,
+          priority: Priority.high,
+          actions: [
+            AndroidNotificationAction(
+              actionGoingToBed,
+              'Going to bed',
+              cancelNotification: true,
+            ),
+            AndroidNotificationAction(
+              actionSnooze15m,
+              'Snooze 15 min',
+              cancelNotification: true,
+            ),
+          ],
+        ),
+      ),
+      payload: 'wake:bedtime',
+      androidScheduleMode: scheduleMode,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
+    );
   }
 }

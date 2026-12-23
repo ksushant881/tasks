@@ -3,6 +3,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tasks/data/db/app_database.dart';
 import 'package:tasks/data/notifications/notification_service.dart';
+import 'package:tasks/data/settings/app_settings.dart';
 import 'package:tasks/domain/sync/models.dart';
 
 void main() {
@@ -197,6 +198,73 @@ void main() {
       expect(entries.length, 1);
       expect(entries.first.habitId, 'weight-kg');
       expect(entries.first.value, '71.40');
+    },
+  );
+
+  test(
+    'Im up action ticks wake habit before deadline and does nothing after',
+    () async {
+      await db.applySyncResult(
+        const SyncResponse(
+          cursor: 2,
+          habits: [
+            Habit(
+              id: 'wake-up',
+              name: 'Wake up',
+              kind: 'check',
+              position: 1,
+              updatedAt: 100,
+            ),
+          ],
+        ),
+      );
+      await AppSettingsStore(db).setWakeSettings(
+        enabled: true,
+        habitId: 'wake-up',
+        goalTime: '06:30',
+        graceMinutes: 15,
+        sleepMinutes: 480,
+      );
+
+      var synced = 0;
+      // After deadline (06:45): does nothing.
+      final lateResult = await handleNotificationAction(
+        const NotificationResponse(
+          notificationResponseType:
+              NotificationResponseType.selectedNotificationAction,
+          actionId: actionImUp,
+          payload: 'wake:wake-up',
+        ),
+        db: db,
+        now: () => DateTime(2026, 12, 24, 6, 45),
+        onPushWidget: () async {},
+        onQueueSync: () async => synced++,
+        onRebuildAlarms: () async {},
+      );
+      expect(lateResult, isFalse);
+      expect(synced, equals(0));
+      expect(await db.getAllHabitEntries(), isEmpty);
+
+      // Before deadline (06:44): ticks wake habit and queues sync.
+      final okResult = await handleNotificationAction(
+        const NotificationResponse(
+          notificationResponseType:
+              NotificationResponseType.selectedNotificationAction,
+          actionId: actionImUp,
+          payload: 'wake:wake-up',
+        ),
+        db: db,
+        now: () => DateTime(2026, 12, 24, 6, 44),
+        onPushWidget: () async {},
+        onQueueSync: () async => synced++,
+        onRebuildAlarms: () async {},
+      );
+      expect(okResult, isTrue);
+      expect(synced, equals(1));
+      final entries = await db.getAllHabitEntries();
+      expect(entries, hasLength(1));
+      expect(entries.single.habitId, equals('wake-up'));
+      expect(entries.single.value, equals('x'));
     },
   );
 }

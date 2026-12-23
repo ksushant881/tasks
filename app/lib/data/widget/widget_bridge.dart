@@ -5,6 +5,7 @@ import 'package:home_widget/home_widget.dart';
 import '../../core/clock.dart';
 import '../../domain/dateparse/date_parser.dart';
 import '../../domain/reminders/reminder_groups.dart';
+import '../../domain/wake/wake_rules.dart';
 import '../../domain/widget/widget_snapshot.dart';
 import '../db/app_database.dart';
 import '../repositories/tasks_repository.dart';
@@ -53,7 +54,24 @@ Future<bool> handleWidgetUri(
       final existing = entries
           .where((e) => e.date == todayStr && e.habitId == id)
           .firstOrNull;
-      final nextVal = existing?.value == 'x' ? '' : 'x';
+      final currentlyDone = existing?.value == 'x';
+      final wake = await AppSettingsStore(db).loadWakeSettings();
+      if (isWakeFeatureActive(
+            enabled: wake.enabled,
+            wakeHabitId: wake.habitId,
+            habits: habits,
+          ) &&
+          id == wake.habitId &&
+          !canTickWakeHabit(
+            now: current,
+            day: current,
+            goalTime: wake.goalTime,
+            graceMinutes: wake.graceMinutes,
+            currentlyDone: currentlyDone,
+          )) {
+        return false;
+      }
+      final nextVal = currentlyDone ? '' : 'x';
       await repo.setHabitValue(date: todayStr, habitId: id, value: nextVal);
       return true;
 
@@ -142,6 +160,10 @@ class WidgetBridge {
       habits: habits,
       entries: entries,
       lastSyncAtMs: cfg.lastSyncAt,
+      wakeEnabled: cfg.wakeEnabled,
+      wakeHabitId: cfg.wakeHabitId,
+      wakeGoalTime: cfg.wakeGoalTime,
+      wakeGraceMinutes: cfg.wakeGraceMinutes,
     );
 
     await HomeWidget.saveWidgetData<String>(
