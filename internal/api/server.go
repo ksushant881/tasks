@@ -18,10 +18,14 @@ import (
 )
 
 const (
-	maxBodyBytes      = 1 << 20   // 1 MiB
-	maxAudioBytes     = 10 << 20  // 10 MiB
-	maxAudioDirBytes  = 500 << 20 // 500 MiB
+	maxBodyBytes     = 1 << 20   // 1 MiB
+	maxAudioBytes    = 10 << 20  // 10 MiB
+	maxAudioDirBytes = 500 << 20 // 500 MiB
 )
+
+// audioTransferTimeout replaces the server-wide read and write timeouts for
+// audio uploads and downloads, which can take minutes on a mobile connection.
+var audioTransferTimeout = 5 * time.Minute
 
 type apiCtxKey int
 
@@ -139,15 +143,27 @@ func (s *Server) handleAudioPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.audioMu.Lock()
-	defer s.audioMu.Unlock()
+	extendAudioDeadlines(w)
 
 	if err := os.MkdirAll(s.audioDir, 0o750); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "audio storage unavailable"})
 		return
 	}
 	targetPath := filepath.Join(s.audioDir, audioID+".m4a")
-	if _, err := os.Stat(targetPath); err == nil {
+
+	// The lock covers only the existence and size checks and the final rename,
+	// never the body copy, so one slow upload does not block the others.
+	s.audioMu.Lock()
+	_, statErr := os.Stat(targetPath)
+	exists := statErr == nil
+	var totalSize int64
+	var sizeErr error
+	if !exists {
+		totalSize, sizeErr = dirSizeBytes(s.audioDir)
+	}
+	s.audioMu.Unlock()
+
+	if exists {
 		// Idempotent: already uploaded.
 		if _, err := io.Copy(io.Discard, http.MaxBytesReader(w, r.Body, maxAudioBytes)); err != nil {
 			var maxErr *http.MaxBytesError
@@ -159,9 +175,7 @@ func (s *Server) handleAudioPut(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 		return
 	}
-
-	totalSize, err := dirSizeBytes(s.audioDir)
-	if err != nil {
+	if sizeErr != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "audio storage unavailable"})
 		return
 	}
@@ -198,12 +212,29 @@ func (s *Server) handleAudioPut(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed saving audio"})
 		return
 	}
+
+	s.audioMu.Lock()
+	defer s.audioMu.Unlock()
+	if _, err := os.Stat(targetPath); err == nil {
+		// A parallel upload of the same id finished first; keep that one.
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+		return
+	}
 	if err := os.Rename(tmpName, targetPath); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed saving audio"})
 		return
 	}
 	cleanup = false
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// extendAudioDeadlines lifts the server-wide read and write timeouts for one
+// audio request. Errors are ignored: test recorders do not support deadlines.
+func extendAudioDeadlines(w http.ResponseWriter) {
+	rc := http.NewResponseController(w)
+	deadline := time.Now().Add(audioTransferTimeout)
+	_ = rc.SetReadDeadline(deadline)
+	_ = rc.SetWriteDeadline(deadline)
 }
 
 func (s *Server) handleAudioGet(w http.ResponseWriter, r *http.Request) {
@@ -229,6 +260,7 @@ func (s *Server) handleAudioGet(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = f.Close() }()
 
+	extendAudioDeadlines(w)
 	w.Header().Set("Content-Type", "audio/mp4")
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, f)
@@ -324,6 +356,9 @@ func (wt *writeTracker) WriteHeader(code int) {
 	wt.ResponseWriter.WriteHeader(code)
 }
 
+// Unwrap lets http.NewResponseController reach the underlying connection.
+func (wt *writeTracker) Unwrap() http.ResponseWriter { return wt.ResponseWriter }
+
 func (wt *writeTracker) Write(b []byte) (int, error) {
 	wt.written = true
 	return wt.ResponseWriter.Write(b)
@@ -356,6 +391,9 @@ func (sr *statusRecorder) WriteHeader(code int) {
 	sr.status = code
 	sr.ResponseWriter.WriteHeader(code)
 }
+
+// Unwrap lets http.NewResponseController reach the underlying connection.
+func (sr *statusRecorder) Unwrap() http.ResponseWriter { return sr.ResponseWriter }
 
 func (s *Server) logMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

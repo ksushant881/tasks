@@ -374,3 +374,106 @@ func TestAudioEndpointsAuthLimitsAndIdempotency(t *testing.T) {
 		t.Fatalf("expected 413 for >10 MiB audio, got %d", rec.Code)
 	}
 }
+
+// trickleBody writes n chunks of size bytes with a pause between them, so the
+// request body takes longer than the server's ReadTimeout to arrive.
+func trickleBody(prefix []byte, n, size int, pause time.Duration) io.Reader {
+	pr, pw := io.Pipe()
+	go func() {
+		if len(prefix) > 0 {
+			if _, err := pw.Write(prefix); err != nil {
+				return
+			}
+		}
+		chunk := bytes.Repeat([]byte{'a'}, size)
+		for i := 0; i < n; i++ {
+			time.Sleep(pause)
+			if _, err := pw.Write(chunk); err != nil {
+				return
+			}
+		}
+		_ = pw.Close()
+	}()
+	return pr
+}
+
+func TestAudioUploadOutlivesServerReadTimeoutButSyncDoesNot(t *testing.T) {
+	env := newTestEnv(t)
+	old := audioTransferTimeout
+	audioTransferTimeout = 10 * time.Second
+	t.Cleanup(func() { audioTransferTimeout = old })
+
+	ts := httptest.NewUnstartedServer(env.srv.Handler())
+	ts.Config.ReadTimeout = 300 * time.Millisecond
+	ts.Config.WriteTimeout = 300 * time.Millisecond
+	ts.Start()
+	t.Cleanup(ts.Close)
+
+	audioID := "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+	req, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/v1/audio/"+audioID, trickleBody(nil, 10, 16<<10, 100*time.Millisecond))
+	req.Header.Set("Authorization", "Bearer "+env.phoneToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("slow audio upload failed: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("slow audio upload: want 200, got %d", resp.StatusCode)
+	}
+
+	syncReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/api/v1/sync",
+		trickleBody([]byte(`{"since":0,"device":"phone","pad":"`), 10, 16, 100*time.Millisecond))
+	syncReq.Header.Set("Authorization", "Bearer "+env.phoneToken)
+	syncResp, err := http.DefaultClient.Do(syncReq)
+	if err == nil {
+		_ = syncResp.Body.Close()
+		if syncResp.StatusCode == http.StatusOK {
+			t.Fatalf("slow sync body should hit the server ReadTimeout, got 200")
+		}
+	}
+}
+
+func TestConcurrentAudioUploadsDoNotBlockEachOther(t *testing.T) {
+	env := newTestEnv(t)
+	h := env.srv.Handler()
+
+	pr, pw := io.Pipe()
+	slowDone := make(chan int, 1)
+	go func() {
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/audio/eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", pr)
+		req.Header.Set("Authorization", "Bearer "+env.phoneToken)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		slowDone <- rec.Code
+	}()
+	// io.Pipe is synchronous: once this write returns, the slow handler is
+	// inside its body copy.
+	if _, err := pw.Write([]byte("first-half")); err != nil {
+		t.Fatalf("pipe write: %v", err)
+	}
+
+	fastDone := make(chan int, 1)
+	go func() {
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/audio/ffffffff-ffff-4fff-8fff-ffffffffffff", bytes.NewReader([]byte("fast")))
+		req.Header.Set("Authorization", "Bearer "+env.phoneToken)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		fastDone <- rec.Code
+	}()
+
+	select {
+	case code := <-fastDone:
+		if code != http.StatusOK {
+			t.Fatalf("fast upload: want 200, got %d", code)
+		}
+	case <-time.After(2 * time.Second):
+		_ = pw.Close()
+		t.Fatalf("fast upload blocked behind an in-progress upload")
+	}
+
+	_, _ = pw.Write([]byte("second-half"))
+	_ = pw.Close()
+	if code := <-slowDone; code != http.StatusOK {
+		t.Fatalf("slow upload: want 200, got %d", code)
+	}
+}

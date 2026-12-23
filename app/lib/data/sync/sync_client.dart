@@ -99,7 +99,8 @@ class SyncClient {
             },
             body: bytes,
           )
-          .timeout(const Duration(seconds: 60));
+          // Matches the server's 5-minute deadline for audio on slow mobile links.
+          .timeout(const Duration(minutes: 5));
       return resp.statusCode == 200;
     } on Exception {
       return false;
