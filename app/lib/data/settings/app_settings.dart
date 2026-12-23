@@ -16,6 +16,11 @@ class SettingsState {
     this.lastSyncError,
     this.authError = false,
     this.exactAlarmsDenied = false,
+    this.wakeEnabled = false,
+    this.wakeHabitId,
+    this.wakeGoalTime = '06:30',
+    this.wakeGraceMinutes = 15,
+    this.wakeSleepMinutes = 480,
   });
 
   final String serverUrl;
@@ -29,6 +34,11 @@ class SettingsState {
   final String? lastSyncError;
   final bool authError;
   final bool exactAlarmsDenied;
+  final bool wakeEnabled;
+  final String? wakeHabitId;
+  final String wakeGoalTime;
+  final int wakeGraceMinutes;
+  final int wakeSleepMinutes;
 }
 
 /// Manages bearer token in Android Keystore and non-secret preferences in Drift.
@@ -47,6 +57,11 @@ class AppSettingsStore {
   static const _eveningNudgeTimeKey = 'evening_nudge_time';
   static const _morningWeightEnabledKey = 'morning_weight_enabled';
   static const _morningWeightTimeKey = 'morning_weight_time';
+  static const _wakeEnabledKey = 'wake_enabled';
+  static const _wakeHabitIdKey = 'wake_habit_id';
+  static const _wakeGoalTimeKey = 'wake_goal_time';
+  static const _wakeGraceMinutesKey = 'wake_grace_minutes';
+  static const _wakeSleepMinutesKey = 'wake_sleep_minutes';
 
   final AppDatabase _db;
   final FlutterSecureStorage _storage;
@@ -84,6 +99,20 @@ class AppSettingsStore {
     await _db.setMeta(_morningWeightTimeKey, time);
   }
 
+  Future<void> setWakeSettings({
+    required bool enabled,
+    String? habitId,
+    required String goalTime,
+    required int graceMinutes,
+    required int sleepMinutes,
+  }) async {
+    await _db.setMeta(_wakeEnabledKey, enabled.toString());
+    await _db.setMeta(_wakeHabitIdKey, habitId ?? '');
+    await _db.setMeta(_wakeGoalTimeKey, goalTime);
+    await _db.setMeta(_wakeGraceMinutesKey, graceMinutes.toString());
+    await _db.setMeta(_wakeSleepMinutesKey, sleepMinutes.toString());
+  }
+
   Future<SettingsState> load() async {
     final token = await getToken();
     final serverUrl = await _db.getMeta(_serverUrlKey) ?? '';
@@ -98,6 +127,16 @@ class AppSettingsStore {
     final lastErr = await _db.getMeta('last_sync_error');
     final authErr = (await _db.getMeta('auth_error')) == '401';
     final exactDenied = (await _db.getMeta('exact_alarms_denied')) == '1';
+    final wakeEnabled = (await _db.getMeta(_wakeEnabledKey)) == 'true';
+    final wakeHabitRaw = await _db.getMeta(_wakeHabitIdKey);
+    final wakeHabitId = (wakeHabitRaw == null || wakeHabitRaw.isEmpty)
+        ? null
+        : wakeHabitRaw;
+    final wakeGoalTime = await _db.getMeta(_wakeGoalTimeKey) ?? '06:30';
+    final wakeGraceMinutes =
+        int.tryParse(await _db.getMeta(_wakeGraceMinutesKey) ?? '') ?? 15;
+    final wakeSleepMinutes =
+        int.tryParse(await _db.getMeta(_wakeSleepMinutesKey) ?? '') ?? 480;
 
     return SettingsState(
       serverUrl: serverUrl,
@@ -111,6 +150,11 @@ class AppSettingsStore {
       lastSyncError: lastErr,
       authError: authErr,
       exactAlarmsDenied: exactDenied,
+      wakeEnabled: wakeEnabled,
+      wakeHabitId: wakeHabitId,
+      wakeGoalTime: wakeGoalTime,
+      wakeGraceMinutes: wakeGraceMinutes,
+      wakeSleepMinutes: wakeSleepMinutes,
     );
   }
 }

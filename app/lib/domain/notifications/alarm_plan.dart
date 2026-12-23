@@ -1,5 +1,6 @@
 import '../reminders/reminder_groups.dart';
 import '../sync/models.dart';
+import '../wake/wake_rules.dart';
 
 /// Planned local notification for a reminder.
 class PlannedReminderAlarm {
@@ -22,17 +23,42 @@ class PlannedHabitNudge {
   final String body;
 }
 
+/// Planned bedtime reminder notification.
+class PlannedBedtimeReminder {
+  const PlannedBedtimeReminder({required this.fireAt, required this.body});
+
+  final DateTime fireAt;
+  final String body;
+}
+
+/// Planned morning "I'm up" wake-up check-in notification.
+class PlannedWakeCheckin {
+  const PlannedWakeCheckin({
+    required this.fireAt,
+    required this.timeoutAfterMs,
+    required this.habitId,
+  });
+
+  final DateTime fireAt;
+  final int timeoutAfterMs;
+  final String habitId;
+}
+
 /// Complete alarm schedule computed from local reminders, habits, and settings.
 class AlarmPlan {
   const AlarmPlan({
     required this.reminderAlarms,
     this.eveningNudge,
     this.morningWeightAt,
+    this.bedtimeReminder,
+    this.wakeCheckin,
   });
 
   final List<PlannedReminderAlarm> reminderAlarms;
   final PlannedHabitNudge? eveningNudge;
   final DateTime? morningWeightAt;
+  final PlannedBedtimeReminder? bedtimeReminder;
+  final PlannedWakeCheckin? wakeCheckin;
 }
 
 /// Builds the deterministic [AlarmPlan] relative to [now].
@@ -46,6 +72,11 @@ AlarmPlan buildAlarmPlan({
   required String eveningNudgeTime,
   required bool morningWeightEnabled,
   required String morningWeightTime,
+  bool wakeEnabled = false,
+  String? wakeHabitId,
+  String wakeGoalTime = '06:30',
+  int wakeGraceMinutes = 15,
+  int wakeSleepMinutes = 480,
 }) {
   final defaultHm = _parseHm(defaultReminderTime) ?? (9, 0);
   final alarms = <PlannedReminderAlarm>[];
@@ -131,10 +162,58 @@ AlarmPlan buildAlarmPlan({
     }
   }
 
+  PlannedBedtimeReminder? bedtimeReminder;
+  PlannedWakeCheckin? wakeCheckin;
+  if (isWakeFeatureActive(
+    enabled: wakeEnabled,
+    wakeHabitId: wakeHabitId,
+    habits: habits,
+  )) {
+    final b = computeBedtime(
+      goalTime: wakeGoalTime,
+      sleepMinutes: wakeSleepMinutes,
+    );
+    var bedFire = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      b.reminderHour,
+      b.reminderMinute,
+    );
+    if (!bedFire.isAfter(now)) {
+      bedFire = bedFire.add(const Duration(days: 1));
+    }
+    bedtimeReminder = PlannedBedtimeReminder(
+      fireAt: bedFire,
+      body: 'Bedtime in 30 min. Phone down soon.',
+    );
+
+    final (gh, gm) = parseHmOrDefault(wakeGoalTime);
+    final todayStr = formatIsoDate(now);
+    final wakeDoneToday = entries.any(
+      (e) => e.date == todayStr && e.habitId == wakeHabitId && e.value == 'x',
+    );
+    var wakeFire = DateTime(now.year, now.month, now.day, gh, gm);
+    if (!wakeFire.isAfter(now) || wakeDoneToday) {
+      wakeFire = wakeFire.add(const Duration(days: 1));
+    }
+    // Android setTimeoutAfter(0) disables timeout; use >= 1000 ms for 0 grace.
+    final timeoutMs = wakeGraceMinutes <= 0
+        ? 1000
+        : wakeGraceMinutes * 60 * 1000;
+    wakeCheckin = PlannedWakeCheckin(
+      fireAt: wakeFire,
+      timeoutAfterMs: timeoutMs,
+      habitId: wakeHabitId!,
+    );
+  }
+
   return AlarmPlan(
     reminderAlarms: alarms,
     eveningNudge: nudge,
     morningWeightAt: morningWeightAt,
+    bedtimeReminder: bedtimeReminder,
+    wakeCheckin: wakeCheckin,
   );
 }
 

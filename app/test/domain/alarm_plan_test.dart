@@ -123,4 +123,116 @@ void main() {
       expect(plan.morningWeightAt, equals(DateTime(2026, 12, 19, 8, 0)));
     },
   );
+
+  test('wake alarms plan bedtime and check-in for 06:30/8h and 05:00/9h', () {
+    const wakeHabit = Habit(
+      id: 'wake-up',
+      name: 'Wake up',
+      kind: 'check',
+      position: 0,
+      updatedAt: 100,
+    );
+
+    // 06:30 goal, 8h sleep -> bedtime 22:30, reminder 22:00.
+    final p1 = buildAlarmPlan(
+      now: DateTime(2026, 12, 24, 14, 0),
+      reminders: const [],
+      habits: const [wakeHabit],
+      entries: const [],
+      defaultReminderTime: '09:00',
+      eveningNudgeEnabled: false,
+      eveningNudgeTime: '21:30',
+      morningWeightEnabled: false,
+      morningWeightTime: '08:00',
+      wakeEnabled: true,
+      wakeHabitId: 'wake-up',
+      wakeGoalTime: '06:30',
+      wakeGraceMinutes: 15,
+      wakeSleepMinutes: 480,
+    );
+    expect(p1.bedtimeReminder, isNotNull);
+    expect(
+      p1.bedtimeReminder!.fireAt,
+      equals(DateTime(2026, 12, 24, 22, 0)),
+    );
+    expect(
+      p1.bedtimeReminder!.body,
+      equals('Bedtime in 30 min. Phone down soon.'),
+    );
+    expect(p1.wakeCheckin, isNotNull);
+    expect(p1.wakeCheckin!.fireAt, equals(DateTime(2026, 12, 25, 6, 30)));
+    expect(p1.wakeCheckin!.timeoutAfterMs, equals(15 * 60 * 1000));
+
+    // 05:00 goal, 9h sleep -> bedtime 20:00, reminder 19:30 (crosses midnight from goal).
+    final p2 = buildAlarmPlan(
+      now: DateTime(2026, 12, 24, 14, 0),
+      reminders: const [],
+      habits: const [wakeHabit],
+      entries: const [],
+      defaultReminderTime: '09:00',
+      eveningNudgeEnabled: false,
+      eveningNudgeTime: '21:30',
+      morningWeightEnabled: false,
+      morningWeightTime: '08:00',
+      wakeEnabled: true,
+      wakeHabitId: 'wake-up',
+      wakeGoalTime: '05:00',
+      wakeGraceMinutes: 10,
+      wakeSleepMinutes: 540,
+    );
+    expect(
+      p2.bedtimeReminder!.fireAt,
+      equals(DateTime(2026, 12, 24, 19, 30)),
+    );
+    expect(p2.wakeCheckin!.fireAt, equals(DateTime(2026, 12, 25, 5, 0)));
+
+    // Off / no habit picked / habit deleted -> null.
+    final off = buildAlarmPlan(
+      now: now,
+      reminders: const [],
+      habits: const [wakeHabit],
+      entries: const [],
+      defaultReminderTime: '09:00',
+      eveningNudgeEnabled: false,
+      eveningNudgeTime: '21:30',
+      morningWeightEnabled: false,
+      morningWeightTime: '08:00',
+      wakeEnabled: false,
+      wakeHabitId: 'wake-up',
+    );
+    expect(off.bedtimeReminder, isNull);
+    expect(off.wakeCheckin, isNull);
+
+    final noHabit = buildAlarmPlan(
+      now: now,
+      reminders: const [],
+      habits: const [wakeHabit],
+      entries: const [],
+      defaultReminderTime: '09:00',
+      eveningNudgeEnabled: false,
+      eveningNudgeTime: '21:30',
+      morningWeightEnabled: false,
+      morningWeightTime: '08:00',
+      wakeEnabled: true,
+      wakeHabitId: null,
+    );
+    expect(noHabit.bedtimeReminder, isNull);
+    expect(noHabit.wakeCheckin, isNull);
+
+    final deletedHabit = buildAlarmPlan(
+      now: now,
+      reminders: const [],
+      habits: const [],
+      entries: const [],
+      defaultReminderTime: '09:00',
+      eveningNudgeEnabled: false,
+      eveningNudgeTime: '21:30',
+      morningWeightEnabled: false,
+      morningWeightTime: '08:00',
+      wakeEnabled: true,
+      wakeHabitId: 'wake-up',
+    );
+    expect(deletedHabit.bedtimeReminder, isNull);
+    expect(deletedHabit.wakeCheckin, isNull);
+  });
 }

@@ -1,6 +1,7 @@
 import '../habits/habit_progress.dart';
 import '../reminders/reminder_groups.dart';
 import '../sync/models.dart';
+import '../wake/wake_rules.dart';
 
 /// Habit item serialized into the home-screen widget snapshot.
 class WidgetHabitItem {
@@ -72,6 +73,8 @@ class WidgetSnapshot {
     this.staleLabel,
     required this.habits,
     required this.reminders,
+    this.showWakeButton = false,
+    this.wakeHabitId,
   });
 
   final bool configured;
@@ -85,6 +88,8 @@ class WidgetSnapshot {
   final String? staleLabel;
   final List<WidgetHabitItem> habits;
   final List<WidgetReminderItem> reminders;
+  final bool showWakeButton;
+  final String? wakeHabitId;
 
   Map<String, dynamic> toJson() => {
     'configured': configured,
@@ -96,6 +101,8 @@ class WidgetSnapshot {
     'overdue_count': overdueCount,
     'summary_label': summaryLabel,
     'stale_label': staleLabel,
+    'show_wake_button': showWakeButton,
+    'wake_habit_id': wakeHabitId,
     'habits': [for (final h in habits) h.toJson()],
     'reminders': [for (final r in reminders) r.toJson()],
   };
@@ -137,6 +144,10 @@ WidgetSnapshot buildWidgetSnapshot({
   required List<Habit> habits,
   required List<HabitEntry> entries,
   int? lastSyncAtMs,
+  bool wakeEnabled = false,
+  String? wakeHabitId,
+  String wakeGoalTime = '06:30',
+  int wakeGraceMinutes = 15,
 }) {
   final today = DateTime(now.year, now.month, now.day);
   final todayStr = formatIsoDate(today);
@@ -255,6 +266,22 @@ WidgetSnapshot buildWidgetSnapshot({
     }
   }
 
+  final wakeActive = isWakeFeatureActive(
+    enabled: wakeEnabled,
+    wakeHabitId: wakeHabitId,
+    habits: activeHabits,
+  );
+  final wakeDone =
+      wakeActive && (entryByHabit[wakeHabitId!] ?? '') == 'x';
+  final showWakeButton =
+      wakeActive &&
+      isWidgetWakeWindow(
+        now: now,
+        goalTime: wakeGoalTime,
+        graceMinutes: wakeGraceMinutes,
+        wakeDone: wakeDone,
+      );
+
   return WidgetSnapshot(
     configured: configured,
     dateLabel: dateLabel,
@@ -267,6 +294,8 @@ WidgetSnapshot buildWidgetSnapshot({
     staleLabel: staleLabel,
     habits: habitItems,
     reminders: widgetReminders,
+    showWakeButton: showWakeButton,
+    wakeHabitId: wakeActive ? wakeHabitId : null,
   );
 }
 

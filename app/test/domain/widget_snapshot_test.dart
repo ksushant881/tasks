@@ -90,4 +90,45 @@ void main() {
     );
     expect(snap.staleLabel, equals('Synced 2 days ago'));
   });
+
+  test('widget snapshot shows wake button only in [goal-2h, goal+grace) while undone', () {
+    const wakeHabit = Habit(
+      id: 'wake-up',
+      name: 'Wake up',
+      kind: 'check',
+      position: 0,
+      updatedAt: 100,
+    );
+
+    WidgetSnapshot snapAt(DateTime t, {bool done = false}) =>
+        buildWidgetSnapshot(
+          now: t,
+          configured: true,
+          reminders: const [],
+          habits: const [wakeHabit],
+          entries: done
+              ? const [
+                  HabitEntry(
+                    date: '2026-12-24',
+                    habitId: 'wake-up',
+                    value: 'x',
+                    updatedAt: 100,
+                  ),
+                ]
+              : const [],
+          wakeEnabled: true,
+          wakeHabitId: 'wake-up',
+          wakeGoalTime: '06:30',
+          wakeGraceMinutes: 15,
+        );
+
+    expect(snapAt(DateTime(2026, 12, 24, 4, 29)).showWakeButton, isFalse);
+    final inWin = snapAt(DateTime(2026, 12, 24, 4, 30));
+    expect(inWin.showWakeButton, isTrue);
+    expect(inWin.wakeHabitId, equals('wake-up'));
+    expect(inWin.toJson()['show_wake_button'], isTrue);
+    expect(snapAt(DateTime(2026, 12, 24, 6, 44)).showWakeButton, isTrue);
+    expect(snapAt(DateTime(2026, 12, 24, 6, 44), done: true).showWakeButton, isFalse);
+    expect(snapAt(DateTime(2026, 12, 24, 6, 45)).showWakeButton, isFalse);
+  });
 }
