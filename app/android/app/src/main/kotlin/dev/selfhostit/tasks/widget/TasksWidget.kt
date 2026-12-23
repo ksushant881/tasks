@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -29,6 +30,7 @@ import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.items
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -46,8 +48,10 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import dev.selfhostit.tasks.MainActivity
+import dev.selfhostit.tasks.R
 import es.antonborri.home_widget.HomeWidgetBackgroundIntent
-import es.antonborri.home_widget.HomeWidgetPlugin
+import HomeWidgetGlanceState
+import HomeWidgetGlanceStateDefinition
 import org.json.JSONObject
 
 data class WidgetHabit(
@@ -163,12 +167,15 @@ class TasksWidget : GlanceAppWidget() {
         setOf(SMALL, COMPACT_4X1, MEDIUM_4X2, LARGE_4X3, XLARGE_4X4),
     )
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val prefs = HomeWidgetPlugin.getData(context)
-        val raw = prefs.getString("tasks_snapshot", null)
-        val state = WidgetState.fromJson(raw)
+    // The snapshot is read through Glance state, inside composition, so an
+    // update() reaches a widget whose session is still running (for example
+    // right after one of its own checkboxes was tapped).
+    override val stateDefinition = HomeWidgetGlanceStateDefinition()
 
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
+            val prefs = currentState<HomeWidgetGlanceState>().preferences
+            val state = WidgetState.fromJson(prefs.getString("tasks_snapshot", null))
             GlanceTheme {
                 WidgetContent(context = context, state = state)
             }
@@ -446,13 +453,11 @@ class TasksWidget : GlanceAppWidget() {
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = "Mic",
-                        style = TextStyle(
-                            color = GlanceTheme.colors.onSecondaryContainer,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
+                    Image(
+                        provider = ImageProvider(R.drawable.ic_widget_mic),
+                        contentDescription = null,
+                        modifier = GlanceModifier.size(24.dp),
+                        colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer),
                     )
                 }
                 Spacer(modifier = GlanceModifier.width(6.dp))
