@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-12-22
+## [0.3.0] - 2026-12-23
 
 ### Added
 - Voice & text daily journal (`Journal` tab, `+ Good thing` quick capture, `Good things YYYY` yearly view, widget mic button, `record` + `just_audio` playback, and Drift v3 `journal_entries` storage).
@@ -19,7 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Android release-build widget habit/reminder callbacks (R8 ProGuard keep rules and SQLite WAL `busy_timeout=5000`).
-- Responsive 4x1/4x2/4x3/4x4 widget layout (`minHeight=48dp`, `targetCellHeight=2`) and non-clipped short habit labels (`HF`, `W`, `AI`, `DH`, `R`, `G`).
+- Responsive 4x1/4x2/4x3/4x4 widget layout (`minHeight=48dp`, `targetCellHeight=2`) and non-clipped short habit labels.
+- Widget refreshes itself after its own checkbox taps (snapshot read through Glance state), and open app screens pick up widget changes on resume.
+- Habit marks are unique among active habits (`Wa`/`Wr` instead of two `W`), and widget captions never repeat the mark.
+- Audio uploads and downloads get a 5-minute deadline instead of the server-wide 10 s read timeout, and parallel uploads no longer wait on each other.
+- Stats count a habit from its first logged day, keep today open until ticked, and count ticks on skip weekdays; percentages show a dash when there is nothing to count. Weight is plotted on a date axis with gaps.
+- Transcribed voice notes embed their audio in the daily vault note.
+- Release APKs are built with `--split-debug-info` (arm64 about 22.3 MB).
 
 ## [0.2.0] - 2026-12-18
 
