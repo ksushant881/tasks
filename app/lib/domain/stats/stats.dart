@@ -15,8 +15,12 @@ class HeatmapCell {
   final DateTime date;
   final int weekday; // 1 (Mon) .. 7 (Sun)
   final int weekIndex; // 0-based column
-  final String state; // 'done' | 'missed' | 'skip' | 'future'
+  /// One of: done, missed, skip, open (today, not ticked yet), none (before
+  /// the habit's first logged day), future.
+  final String state;
 }
+
+enum _DayState { done, missed, skip, open, none, future }
 
 /// Statistics for a single check habit.
 class HabitStats {
@@ -34,9 +38,11 @@ class HabitStats {
   final Habit habit;
   final int currentStreak;
   final int bestStreak;
-  final double weekPct;
-  final double monthPct;
-  final double last30Pct;
+
+  /// Null when there is no countable day in the period yet.
+  final double? weekPct;
+  final double? monthPct;
+  final double? last30Pct;
   final List<HeatmapCell> heatmap;
   final String? mostMissedWeekday;
 }
@@ -124,95 +130,94 @@ List<HabitStats> computeHabitStats({
   final monthStart = DateTime(today.year, today.month, 1);
   final last30Start = today.subtract(const Duration(days: 29));
 
-  final checkHabits = habits.where((h) => h.active && h.kind == 'check').toList()
-    ..sort((a, b) => a.position.compareTo(b.position));
+  final checkHabits =
+      habits.where((h) => h.active && h.kind == 'check').toList()
+        ..sort((a, b) => a.position.compareTo(b.position));
 
   final byHabitDate = <String, Map<String, String>>{};
-  DateTime? earliestEntry;
+  final firstDateByHabit = <String, DateTime>{};
   for (final e in entries) {
-    final dt = DateTime.tryParse(e.date);
-    if (dt != null && (earliestEntry == null || dt.isBefore(earliestEntry))) {
-      earliestEntry = dt;
-    }
     byHabitDate.putIfAbsent(e.habitId, () => {})[e.date] = e.value;
+    final dt = DateTime.tryParse(e.date);
+    if (dt == null) continue;
+    final day = DateTime(dt.year, dt.month, dt.day);
+    final prev = firstDateByHabit[e.habitId];
+    if (prev == null || day.isBefore(prev)) firstDateByHabit[e.habitId] = day;
   }
-
-  final lookbackStart =
-      earliestEntry != null && earliestEntry.isBefore(last30Start)
-      ? earliestEntry
-      : last30Start;
 
   final out = <HabitStats>[];
   for (final h in checkHabits) {
     final map = byHabitDate[h.id] ?? const {};
-    var currentStreak = 0;
-    var currentBroken = false;
+    // A habit is tracked from its first logged day; earlier days are unknown,
+    // not missed.
+    final start = firstDateByHabit[h.id];
+
+    _DayState classify(DateTime d) {
+      if (d.isAfter(today)) return _DayState.future;
+      if (start == null || d.isBefore(start)) return _DayState.none;
+      final val = map[formatIsoDate(d)] ?? '';
+      // A tick always counts, even on a skip weekday.
+      if (val == 'x') return _DayState.done;
+      if (val == '-' || h.skipWeekdays.contains(_weekdayCodes[d.weekday - 1])) {
+        return _DayState.skip;
+      }
+      // Today is still open until it is ticked.
+      if (d == today) return _DayState.open;
+      return _DayState.missed;
+    }
+
     var bestStreak = 0;
     var runningStreak = 0;
-
     var weekDone = 0, weekTotal = 0;
     var monthDone = 0, monthTotal = 0;
     var last30Done = 0, last30Total = 0;
     final missedByWeekday = <String, int>{};
 
-    // Walk forward from lookbackStart to today for bestStreak & missed counts.
-    for (
-      var d = lookbackStart;
-      !d.isAfter(today);
-      d = d.add(const Duration(days: 1))
-    ) {
-      final iso = formatIsoDate(d);
-      final code = _weekdayCodes[d.weekday - 1];
-      final val = map[iso] ?? '';
-      final isSkip = h.skipWeekdays.contains(code) || val == '-';
-      final isDone = val == 'x';
-
-      if (isSkip) {
-        continue;
-      }
-
-      if (isDone) {
-        runningStreak++;
-        if (runningStreak > bestStreak) bestStreak = runningStreak;
-      } else {
-        runningStreak = 0;
-        missedByWeekday[code] = (missedByWeekday[code] ?? 0) + 1;
-      }
-
-      if (!d.isBefore(weekStart)) {
-        weekTotal++;
-        if (isDone) weekDone++;
-      }
-      if (!d.isBefore(monthStart)) {
-        monthTotal++;
-        if (isDone) monthDone++;
-      }
-      if (!d.isBefore(last30Start)) {
-        last30Total++;
-        if (isDone) last30Done++;
+    if (start != null) {
+      for (
+        var d = start;
+        !d.isAfter(today);
+        d = DateTime(d.year, d.month, d.day + 1)
+      ) {
+        final state = classify(d);
+        if (state != _DayState.done && state != _DayState.missed) continue;
+        final isDone = state == _DayState.done;
+        if (isDone) {
+          runningStreak++;
+          if (runningStreak > bestStreak) bestStreak = runningStreak;
+        } else {
+          runningStreak = 0;
+          final code = _weekdayCodes[d.weekday - 1];
+          missedByWeekday[code] = (missedByWeekday[code] ?? 0) + 1;
+        }
+        if (!d.isBefore(weekStart)) {
+          weekTotal++;
+          if (isDone) weekDone++;
+        }
+        if (!d.isBefore(monthStart)) {
+          monthTotal++;
+          if (isDone) monthDone++;
+        }
+        if (!d.isBefore(last30Start)) {
+          last30Total++;
+          if (isDone) last30Done++;
+        }
       }
     }
 
-    // Walk backward from today for currentStreak.
-    // Note: if today is not yet done (still in progress), don't break streak until yesterday.
-    for (
-      var d = today;
-      !d.isBefore(lookbackStart);
-      d = d.subtract(const Duration(days: 1))
-    ) {
-      if (currentBroken) break;
-      final iso = formatIsoDate(d);
-      final code = _weekdayCodes[d.weekday - 1];
-      final val = map[iso] ?? '';
-      final isSkip = h.skipWeekdays.contains(code) || val == '-';
-      if (isSkip) continue;
-      if (val == 'x') {
-        currentStreak++;
-      } else if (d == today) {
-        // Today still open; check yesterday onwards.
-        continue;
-      } else {
-        currentBroken = true;
+    var currentStreak = 0;
+    if (start != null) {
+      for (
+        var d = today;
+        !d.isBefore(start);
+        d = DateTime(d.year, d.month, d.day - 1)
+      ) {
+        final state = classify(d);
+        if (state == _DayState.done) {
+          currentStreak++;
+        } else if (state == _DayState.missed) {
+          break;
+        }
       }
     }
 
@@ -226,44 +231,27 @@ List<HabitStats> computeHabitStats({
       }
     }
 
-    // Build current-month heatmap.
+    // Current-month heatmap: weeks as columns, weekdays as rows.
     final daysInMonth = DateTime(today.year, today.month + 1, 0).day;
     final firstWeekdayOffset = monthStart.weekday - 1; // 0 = Mon
-    final heatmap = <HeatmapCell>[];
-    for (var day = 1; day <= daysInMonth; day++) {
-      final d = DateTime(today.year, today.month, day);
-      final iso = formatIsoDate(d);
-      final code = _weekdayCodes[d.weekday - 1];
-      final val = map[iso] ?? '';
-      final weekIndex = (firstWeekdayOffset + day - 1) ~/ 7;
-      String state;
-      if (d.isAfter(today)) {
-        state = 'future';
-      } else if (val == 'x') {
-        state = 'done';
-      } else if (h.skipWeekdays.contains(code) || val == '-') {
-        state = 'skip';
-      } else {
-        state = 'missed';
-      }
-      heatmap.add(
+    final heatmap = <HeatmapCell>[
+      for (var day = 1; day <= daysInMonth; day++)
         HeatmapCell(
-          date: d,
-          weekday: d.weekday,
-          weekIndex: weekIndex,
-          state: state,
+          date: DateTime(today.year, today.month, day),
+          weekday: DateTime(today.year, today.month, day).weekday,
+          weekIndex: (firstWeekdayOffset + day - 1) ~/ 7,
+          state: classify(DateTime(today.year, today.month, day)).name,
         ),
-      );
-    }
+    ];
 
     out.add(
       HabitStats(
         habit: h,
         currentStreak: currentStreak,
         bestStreak: bestStreak,
-        weekPct: weekTotal == 0 ? 1.0 : weekDone / weekTotal,
-        monthPct: monthTotal == 0 ? 1.0 : monthDone / monthTotal,
-        last30Pct: last30Total == 0 ? 1.0 : last30Done / last30Total,
+        weekPct: weekTotal == 0 ? null : weekDone / weekTotal,
+        monthPct: monthTotal == 0 ? null : monthDone / monthTotal,
+        last30Pct: last30Total == 0 ? null : last30Done / last30Total,
         heatmap: heatmap,
         mostMissedWeekday: mostMissed,
       ),
@@ -417,7 +405,9 @@ YearInReviewStats computeYearInReview({
   int journalDays = 0,
 }) {
   final yearEnd = DateTime(year, 12, 31);
-  final yearEntries = entries.where((e) => e.date.startsWith('$year-')).toList();
+  final yearEntries = entries
+      .where((e) => e.date.startsWith('$year-'))
+      .toList();
   final hStats = computeHabitStats(
     habits: habits,
     entries: yearEntries,

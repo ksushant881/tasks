@@ -52,10 +52,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       children: [
         Row(
           children: [
-            Text(
-              'Overview',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
+            Text('Overview', style: Theme.of(context).textTheme.headlineSmall),
             const Spacer(),
             OutlinedButton.icon(
               onPressed: () {
@@ -108,9 +105,10 @@ class _HabitStatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final weekPct = (stats.weekPct * 100).round();
-    final monthPct = (stats.monthPct * 100).round();
-    final last30Pct = (stats.last30Pct * 100).round();
+    String pct(double? v) => v == null ? '–' : '${(v * 100).round()}%';
+    final weekPct = pct(stats.weekPct);
+    final monthPct = pct(stats.monthPct);
+    final last30Pct = pct(stats.last30Pct);
     final missed = stats.mostMissedWeekday ?? 'None';
 
     return Card(
@@ -121,22 +119,76 @@ class _HabitStatCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${stats.habit.name}: $weekPct% this week, streak ${stats.currentStreak}d',
+              '${stats.habit.name}: $weekPct this week, streak ${stats.currentStreak}d',
               style: theme.textTheme.titleSmall,
             ),
             const SizedBox(height: 4),
             Text(
               'Streak: ${stats.currentStreak}d (best ${stats.bestStreak}d) · '
-              'Month: $monthPct% · 30d: $last30Pct% · Most missed: $missed',
+              'Month: $monthPct · 30d: $last30Pct · Most missed: $missed',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 10),
             _MonthHeatmap(cells: stats.heatmap),
+            const SizedBox(height: 6),
+            const _HeatmapLegend(),
           ],
         ),
       ),
+    );
+  }
+}
+
+Color _heatColor(ColorScheme scheme, String state) {
+  switch (state) {
+    case 'done':
+      return scheme.primary;
+    case 'skip':
+      return scheme.surfaceContainerHighest;
+    case 'missed':
+      return scheme.errorContainer;
+    default:
+      return scheme.surfaceContainerLow;
+  }
+}
+
+class _HeatmapLegend extends StatelessWidget {
+  const _HeatmapLegend();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final style = theme.textTheme.labelSmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+    Widget item(String state, String label) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(
+            color: _heatColor(scheme, state),
+            borderRadius: BorderRadius.circular(2),
+            border: Border.all(color: scheme.outlineVariant, width: 0.5),
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text(label, style: style),
+      ],
+    );
+    return Wrap(
+      spacing: 12,
+      runSpacing: 4,
+      children: [
+        item('done', 'Done'),
+        item('missed', 'Missed'),
+        item('skip', 'Skip'),
+        item('none', 'Not yet / no data'),
+      ],
     );
   }
 }
@@ -157,18 +209,7 @@ class _MonthHeatmap extends StatelessWidget {
       grid.putIfAbsent(c.weekday, () => {})[c.weekIndex] = c;
     }
 
-    Color colorFor(String state) {
-      switch (state) {
-        case 'done':
-          return scheme.primary;
-        case 'skip':
-          return scheme.surfaceContainerHighest;
-        case 'missed':
-          return scheme.errorContainer;
-        default:
-          return scheme.surfaceContainerLow;
-      }
-    }
+    Color colorFor(String state) => _heatColor(scheme, state);
 
     return Column(
       children: [
