@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../domain/stats/stats.dart';
 import '../../domain/sync/models.dart';
 import '../clock_provider.dart';
 import '../providers.dart';
@@ -99,14 +100,15 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
                 ),
                 OutlinedButton.icon(
                   onPressed: () {
+                    final reviewYear = defaultReviewYear(now);
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => GoodThingsYearScreen(year: now.year),
+                        builder: (_) => GoodThingsYearScreen(year: reviewYear),
                       ),
                     );
                   },
                   icon: const Icon(Icons.auto_awesome_outlined),
-                  label: Text('Good things ${now.year}'),
+                  label: Text('Good things ${defaultReviewYear(now)}'),
                 ),
               ],
             ),

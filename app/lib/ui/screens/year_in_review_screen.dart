@@ -3,17 +3,26 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/stats/stats.dart';
 import '../../domain/sync/models.dart';
+import '../clock_provider.dart';
 import '../providers.dart';
 import 'good_things_year_screen.dart';
 
 /// Annual summary screen for habits, weight, reminders, and good things.
-class YearInReviewScreen extends ConsumerWidget {
+class YearInReviewScreen extends ConsumerStatefulWidget {
   const YearInReviewScreen({required this.year, super.key});
 
   final int year;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<YearInReviewScreen> createState() => _YearInReviewScreenState();
+}
+
+class _YearInReviewScreenState extends ConsumerState<YearInReviewScreen> {
+  late int _year = widget.year;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = ref.watch(clockProvider)();
     final habits =
         ref.watch(activeHabitsProvider).valueOrNull ?? const <Habit>[];
     final entries =
@@ -23,14 +32,24 @@ class YearInReviewScreen extends ConsumerWidget {
     final journalEntries =
         ref.watch(liveJournalEntriesProvider).valueOrNull ??
         const <JournalEntry>[];
+
+    final minYear = earliestDataYear(
+      now: now,
+      entries: entries,
+      journalEntries: journalEntries,
+      reminders: reminders,
+    );
+    final maxYear = now.year;
+
     final journalDays = journalEntries
-        .where((j) => !j.deleted && j.date.startsWith('$year-'))
+        .where((j) => !j.deleted && j.date.startsWith('$_year-'))
         .map((j) => j.date)
         .toSet()
         .length;
 
     final review = computeYearInReview(
-      year: year,
+      year: _year,
+      now: now,
       habits: habits,
       entries: entries,
       reminders: reminders,
@@ -38,7 +57,25 @@ class YearInReviewScreen extends ConsumerWidget {
     );
 
     return Scaffold(
-      appBar: AppBar(title: Text('Year in review · $year')),
+      appBar: AppBar(
+        title: Text('Year in review · $_year'),
+        actions: [
+          IconButton(
+            tooltip: 'Previous year',
+            onPressed: _year > minYear
+                ? () => setState(() => _year -= 1)
+                : null,
+            icon: const Icon(Icons.chevron_left),
+          ),
+          IconButton(
+            tooltip: 'Next year',
+            onPressed: _year < maxYear
+                ? () => setState(() => _year += 1)
+                : null,
+            icon: const Icon(Icons.chevron_right),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -62,7 +99,7 @@ class YearInReviewScreen extends ConsumerWidget {
               onTap: () {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => GoodThingsYearScreen(year: year),
+                    builder: (_) => GoodThingsYearScreen(year: _year),
                   ),
                 );
               },

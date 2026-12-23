@@ -46,6 +46,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
             now: now,
           );
     final reminderStats = computeReminderStats(reminders: reminders, now: now);
+    final reviewYear = defaultReviewYear(now);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
@@ -58,12 +59,12 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
               onPressed: () {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => YearInReviewScreen(year: now.year),
+                    builder: (_) => YearInReviewScreen(year: reviewYear),
                   ),
                 );
               },
               icon: const Icon(Icons.auto_awesome, size: 18),
-              label: Text('Year ${now.year}'),
+              label: Text('Year $reviewYear'),
             ),
           ],
         ),
