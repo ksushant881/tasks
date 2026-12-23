@@ -155,7 +155,9 @@ class NotificationService {
     if (_initialized) return;
     tz_data.initializeTimeZones();
 
-    const androidInit = AndroidInitializationSettings('@drawable/ic_notification');
+    const androidInit = AndroidInitializationSettings(
+      '@drawable/ic_notification',
+    );
     const initSettings = InitializationSettings(android: androidInit);
     await _plugin.initialize(
       initSettings,
