@@ -376,6 +376,11 @@ class AppDatabase extends _$AppDatabase {
     });
   }
 
+  /// Re-runs every watched query. Widget taps are written by a background
+  /// isolate through its own connection, which this connection is not told
+  /// about, so open screens call this when the app returns to the foreground.
+  void refreshAfterExternalWrites() => markTablesUpdated(allTables);
+
   Stream<List<domain.Reminder>> watchLiveReminders() {
     return (select(reminders)..where((t) => t.deleted.equals(false)))
         .watch()

@@ -140,8 +140,31 @@ ColorScheme? _toAppScheme(m.ColorScheme? dynamicScheme) {
 }
 
 /// Root widget for the Tasks application.
-class TasksApp extends StatelessWidget {
+class TasksApp extends ConsumerStatefulWidget {
   const TasksApp({super.key});
+
+  @override
+  ConsumerState<TasksApp> createState() => _TasksAppState();
+}
+
+class _TasksAppState extends ConsumerState<TasksApp> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // Pick up habit ticks and completions made from the home-screen widget
+    // while the app was in the background.
+    _lifecycle = AppLifecycleListener(
+      onResume: () => ref.read(databaseProvider).refreshAfterExternalWrites(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
