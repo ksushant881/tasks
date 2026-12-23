@@ -40,6 +40,7 @@ class HabitsScreen extends ConsumerWidget {
           for (var i = 6; i >= 0; i--) now.subtract(Duration(days: i)),
         ];
 
+        final marks = assignShortLabels(habits);
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
           children: [
@@ -51,6 +52,7 @@ class HabitsScreen extends ConsumerWidget {
             for (final h in habits)
               _TodayHabitCard(
                 habit: h,
+                mark: marks[h.id] ?? h.effectiveShortLabel,
                 todayStr: todayStr,
                 value: lookup[(todayStr, h.id)] ?? '',
                 allEntries: entries,
@@ -69,12 +71,14 @@ class HabitsScreen extends ConsumerWidget {
 class _TodayHabitCard extends ConsumerWidget {
   const _TodayHabitCard({
     required this.habit,
+    required this.mark,
     required this.todayStr,
     required this.value,
     required this.allEntries,
   });
 
   final Habit habit;
+  final String mark;
   final String todayStr;
   final String value;
   final List<HabitEntry> allEntries;
@@ -94,7 +98,7 @@ class _TodayHabitCard extends ConsumerWidget {
                 ? scheme.primaryContainer
                 : scheme.surfaceContainerHighest,
             child: Text(
-              habit.effectiveShortLabel,
+              mark,
               style: TextStyle(
                 color: isDone
                     ? scheme.onPrimaryContainer
@@ -158,7 +162,7 @@ class _TodayHabitCard extends ConsumerWidget {
   }
 
   Future<void> _editShortLabel(BuildContext context, WidgetRef ref) async {
-    final ctrl = TextEditingController(text: habit.effectiveShortLabel);
+    final ctrl = TextEditingController(text: mark);
     final result = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(

@@ -7,6 +7,7 @@ class WidgetHabitItem {
     required this.id,
     required this.name,
     required this.shortLabel,
+    required this.caption,
     required this.kind,
     required this.done,
     required this.skipped,
@@ -16,6 +17,7 @@ class WidgetHabitItem {
   final String id;
   final String name;
   final String shortLabel;
+  final String caption;
   final String kind;
   final bool done;
   final bool skipped;
@@ -25,6 +27,7 @@ class WidgetHabitItem {
     'id': id,
     'name': name,
     'short': shortLabel,
+    'caption': caption,
     'kind': kind,
     'done': done,
     'skipped': skipped,
@@ -152,6 +155,7 @@ WidgetSnapshot buildWidgetSnapshot({
   final activeHabits = habits.where((h) => h.active).toList()
     ..sort((a, b) => a.position.compareTo(b.position));
 
+  final marks = assignShortLabels(activeHabits);
   final habitItems = <WidgetHabitItem>[];
   var habitsDone = 0;
   var habitsTargetTotal = 0;
@@ -170,13 +174,14 @@ WidgetSnapshot buildWidgetSnapshot({
 
     final displayValue = h.kind == 'number'
         ? (val.isNotEmpty ? _compactWeight(val) : 'kg')
-        : (skipped && !done ? '–' : h.effectiveShortLabel);
+        : (skipped && !done ? '–' : marks[h.id]!);
 
     habitItems.add(
       WidgetHabitItem(
         id: h.id,
         name: h.name,
-        shortLabel: h.effectiveShortLabel,
+        shortLabel: marks[h.id]!,
+        caption: widgetHabitCaption(h.name, marks[h.id]!),
         kind: h.kind,
         done: done,
         skipped: skipped,

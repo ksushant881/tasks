@@ -331,3 +331,86 @@ String defaultHabitShortLabel(String name) {
   }
   return chosen[0][0].toUpperCase();
 }
+
+/// Gives every active habit a widget mark that is unique among them.
+///
+/// Marks the user set are kept as they are. Default marks that would clash
+/// with another mark use more letters of the name instead ("Wa", "Wr").
+Map<String, String> assignShortLabels(List<Habit> habits) {
+  final active = habits.where((h) => h.active).toList()
+    ..sort((a, b) => a.position.compareTo(b.position));
+  final out = <String, String>{};
+  final used = <String>{};
+
+  bool hasUserMark(Habit h) => h.shortLabel?.trim().isNotEmpty ?? false;
+
+  for (final h in active.where(hasUserMark)) {
+    final mark = h.shortLabel!.trim();
+    out[h.id] = mark;
+    used.add(mark.toUpperCase());
+  }
+
+  final defaults = <String, String>{
+    for (final h in active.where((h) => !hasUserMark(h)))
+      h.id: defaultHabitShortLabel(h.name),
+  };
+  final defaultCount = <String, int>{};
+  for (final mark in defaults.values) {
+    defaultCount[mark.toUpperCase()] =
+        (defaultCount[mark.toUpperCase()] ?? 0) + 1;
+  }
+
+  for (final h in active.where((h) => !hasUserMark(h))) {
+    final base = defaults[h.id]!;
+    final key = base.toUpperCase();
+    if (defaultCount[key] == 1 && !used.contains(key)) {
+      out[h.id] = base;
+      used.add(key);
+      continue;
+    }
+    String? chosen;
+    for (final candidate in _longerMarks(h.name)) {
+      if (!used.contains(candidate.toUpperCase())) {
+        chosen = candidate;
+        break;
+      }
+    }
+    if (chosen == null) {
+      var i = 2;
+      while (used.contains('$key$i')) {
+        i++;
+      }
+      chosen = '$base$i';
+    }
+    out[h.id] = chosen;
+    used.add(chosen.toUpperCase());
+  }
+  return out;
+}
+
+/// "Walking" -> ["Wa", "Wal", "Walk"].
+List<String> _longerMarks(String name) {
+  final word = name
+      .split(RegExp(r'[\s/]+'))
+      .firstWhere((t) => RegExp(r'^[A-Za-z]').hasMatch(t), orElse: () => '');
+  return [
+    for (var n = 2; n <= 4 && n <= word.length; n++)
+      word[0].toUpperCase() + word.substring(1, n).toLowerCase(),
+  ];
+}
+
+/// Text under a widget habit circle: the name when it is short, else its
+/// first word; empty rather than repeating what the circle already shows.
+String widgetHabitCaption(String name, String circleText) {
+  const maxChars = 7;
+  final trimmed = name.trim();
+  var caption = '';
+  if (trimmed.length <= maxChars) {
+    caption = trimmed;
+  } else {
+    final first = trimmed.split(RegExp(r'[\s/]+')).first;
+    if (first.length <= maxChars) caption = first;
+  }
+  if (caption.toUpperCase() == circleText.trim().toUpperCase()) return '';
+  return caption;
+}

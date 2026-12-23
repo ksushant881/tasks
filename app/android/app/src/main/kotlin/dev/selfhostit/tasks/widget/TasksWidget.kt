@@ -54,6 +54,7 @@ data class WidgetHabit(
     val id: String,
     val name: String,
     val shortLabel: String,
+    val caption: String,
     val kind: String,
     val done: Boolean,
     val skipped: Boolean,
@@ -104,6 +105,7 @@ data class WidgetState(
                             id = h.getString("id"),
                             name = h.getString("name"),
                             shortLabel = h.optString("short", "?"),
+                            caption = h.optString("caption", ""),
                             kind = h.optString("kind", "check"),
                             done = h.optBoolean("done", false),
                             skipped = h.optBoolean("skipped", false),
@@ -594,9 +596,10 @@ class TasksWidget : GlanceAppWidget() {
                         }
                     }
                     if (showLabels) {
-                        val label = if (h.name.length <= 7) h.name else h.shortLabel
+                        // A blank caption keeps the row height without
+                        // repeating the circle text.
                         Text(
-                            text = label,
+                            text = h.caption.ifEmpty { " " },
                             style = TextStyle(
                                 color = GlanceTheme.colors.onSurfaceVariant,
                                 fontSize = 11.sp,
