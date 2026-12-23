@@ -3,11 +3,14 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/widget/widget_bridge.dart';
+import '../../domain/habits/habit_progress.dart';
 import '../../domain/reminders/reminder_groups.dart';
+import '../../domain/stats/stats.dart';
 import '../../domain/sync/models.dart';
 import '../clock_provider.dart';
 import '../providers.dart';
-import '../widgets/weight_dialog.dart';
+import '../theme/app_theme.dart';
+import '../widgets/habit_widgets.dart';
 
 /// Habits screen with today's large habit cards and a 7-day history grid.
 class HabitsScreen extends ConsumerWidget {
@@ -41,29 +44,114 @@ class HabitsScreen extends ConsumerWidget {
         ];
 
         final marks = assignShortLabels(habits);
+        final weekdayCode = _weekdayCodes[now.weekday - 1];
+        final valueByHabit = {
+          for (final h in habits) h.id: lookup[(todayStr, h.id)] ?? '',
+        };
+        final progress = countHabitProgress(
+          habits: habits,
+          valueByHabit: valueByHabit,
+          weekdayCode: weekdayCode,
+        );
+        final streaks = {
+          for (final st in computeHabitStats(
+            habits: habits,
+            entries: entries,
+            now: now,
+          ))
+            st.habit.id: st.currentStreak,
+        };
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
           children: [
-            Text(
-              "Today's habits",
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            for (final h in habits)
-              _TodayHabitCard(
-                habit: h,
-                mark: marks[h.id] ?? h.effectiveShortLabel,
-                todayStr: todayStr,
-                value: lookup[(todayStr, h.id)] ?? '',
-                allEntries: entries,
-              ),
+            _ProgressHeader(done: progress.done, total: progress.total),
             const SizedBox(height: 20),
-            Text('Last 7 days', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
+            const SectionTitle(title: "Today's habits", icon: Icons.today),
+            for (final h in habits)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _TodayHabitCard(
+                  habit: h,
+                  mark: marks[h.id] ?? h.effectiveShortLabel,
+                  todayStr: todayStr,
+                  skippedToday: h.skipWeekdays.contains(weekdayCode),
+                  value: valueByHabit[h.id] ?? '',
+                  streak: streaks[h.id],
+                  week: [
+                    for (final d in days)
+                      lookup[(formatIsoDate(d), h.id)] ?? '',
+                  ],
+                  allEntries: entries,
+                ),
+              ),
+            const SizedBox(height: 10),
+            const SectionTitle(
+              title: 'Last 7 days',
+              icon: Icons.calendar_view_week,
+            ),
             _SevenDayGrid(habits: habits, days: days, lookup: lookup),
           ],
         );
       },
+    );
+  }
+}
+
+const _weekdayCodes = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+
+class _ProgressHeader extends StatelessWidget {
+  const _ProgressHeader({required this.done, required this.total});
+
+  final int done;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final ratio = total == 0 ? 0.0 : done / total;
+    final title = total == 0
+        ? 'Rest day'
+        : done == total
+        ? 'All done today'
+        : '$done of $total done today';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Row(
+          children: [
+            ProgressRing(
+              progress: ratio,
+              color: scheme.primary,
+              trackColor: scheme.surfaceContainerHighest,
+              size: 56,
+              strokeWidth: 6,
+              child: Text(
+                '${(ratio * 100).round()}%',
+                style: text.labelMedium?.copyWith(fontWeight: FontWeight.w800),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.lg),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: text.titleMedium),
+                  const SizedBox(height: 2),
+                  Text(
+                    done == total && total > 0
+                        ? 'Nice work. See you tomorrow.'
+                        : 'Tap a circle to tick it off.',
+                    style: text.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -73,90 +161,119 @@ class _TodayHabitCard extends ConsumerWidget {
     required this.habit,
     required this.mark,
     required this.todayStr,
+    required this.skippedToday,
     required this.value,
+    required this.streak,
+    required this.week,
     required this.allEntries,
   });
 
   final Habit habit;
   final String mark;
   final String todayStr;
+  final bool skippedToday;
   final String value;
+  final int? streak;
+
+  /// Values for the last 7 days, oldest first.
+  final List<String> week;
   final List<HabitEntry> allEntries;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isDone = habit.kind == 'number' ? value.isNotEmpty : value == 'x';
+    final isDone = isHabitValueDone(habit.kind, value);
     final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final isNumber = habit.kind == 'number';
+    final number = double.tryParse(value);
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        leading: GestureDetector(
-          onTap: () => _editShortLabel(context, ref),
-          child: CircleAvatar(
-            backgroundColor: isDone
-                ? scheme.primaryContainer
-                : scheme.surfaceContainerHighest,
+    void onTap() => toggleOrLogHabit(
+      context: context,
+      ref: ref,
+      habit: habit,
+      date: todayStr,
+      value: value,
+      allEntries: allEntries,
+    );
+
+    final Widget subtitle;
+    if (isNumber) {
+      subtitle = Text(
+        value.isNotEmpty ? '$value kg' : 'Tap to log',
+        style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+      );
+    } else {
+      final s = streak ?? 0;
+      subtitle = Row(
+        children: [
+          Icon(
+            Icons.local_fire_department_rounded,
+            size: 16,
+            color: s > 0 ? scheme.tertiary : scheme.outline,
+          ),
+          const SizedBox(width: 4),
+          Flexible(
             child: Text(
-              mark,
-              style: TextStyle(
-                color: isDone
-                    ? scheme.onPrimaryContainer
-                    : scheme.onSurfaceVariant,
+              s > 0
+                  ? '$s-day streak'
+                  : (skippedToday && !isDone ? 'Rest day' : 'No streak yet'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.bodyMedium?.copyWith(
+                color: s > 0 ? scheme.tertiary : scheme.onSurfaceVariant,
+                fontWeight: s > 0 ? FontWeight.w600 : null,
               ),
             ),
           ),
+        ],
+      );
+    }
+
+    return Card(
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: () => _editShortLabel(context, ref),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+          child: Row(
+            children: [
+              HabitTickButton(
+                mark: isNumber ? 'kg' : mark,
+                done: isDone,
+                skipped: skippedToday && !isDone,
+                valueText: isNumber && number != null
+                    ? number.toStringAsFixed(1)
+                    : null,
+                size: 48,
+                semanticLabel: isNumber
+                    ? 'Log ${habit.name}'
+                    : (isDone ? 'Untick ${habit.name}' : 'Tick ${habit.name}'),
+                onTap: onTap,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      habit.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.titleMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    subtitle,
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (isNumber)
+                Icon(Icons.edit_outlined, color: scheme.onSurfaceVariant)
+              else
+                _WeekDots(values: week),
+            ],
+          ),
         ),
-        title: Text(habit.name),
-        subtitle: habit.kind == 'number'
-            ? Text(value.isNotEmpty ? '$value kg' : 'Tap to log')
-            : Text(isDone ? 'Done' : 'Not ticked'),
-        trailing: habit.kind == 'number'
-            ? const Icon(Icons.edit_outlined)
-            : Icon(
-                isDone ? Icons.check_circle : Icons.radio_button_unchecked,
-                color: isDone ? scheme.primary : scheme.onSurfaceVariant,
-              ),
-        onTap: () async {
-          final repo = ref.read(repositoryProvider);
-          final bg = ref.read(backgroundSyncProvider);
-          if (habit.kind == 'number') {
-            final recent = allEntries
-                .where((e) => e.habitId == habit.id)
-                .map((e) => double.tryParse(e.value))
-                .whereType<double>()
-                .take(7)
-                .toList();
-            final initial =
-                double.tryParse(value) ??
-                (recent.isNotEmpty ? recent.first : 70.0);
-            final picked = await showDialog<String>(
-              context: context,
-              builder: (_) => WeightDialog(
-                habitName: habit.name,
-                initialValue: initial,
-                recentValues: recent,
-              ),
-            );
-            if (picked == null) return;
-            await repo.setHabitValue(
-              date: todayStr,
-              habitId: habit.id,
-              value: picked,
-            );
-          } else {
-            await repo.setHabitValue(
-              date: todayStr,
-              habitId: habit.id,
-              value: value == 'x' ? '' : 'x',
-            );
-          }
-          try {
-            await bg.triggerImmediateSync();
-          } on Exception {
-            // Ignored in tests.
-          }
-        },
       ),
     );
   }
@@ -201,6 +318,38 @@ class _TodayHabitCard extends ConsumerWidget {
   }
 }
 
+class _WeekDots extends StatelessWidget {
+  const _WeekDots({required this.values});
+
+  final List<String> values;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final v in values)
+            Container(
+              width: 8,
+              height: 8,
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: v == 'x'
+                    ? scheme.primary
+                    : v == '-'
+                    ? scheme.outlineVariant
+                    : scheme.surfaceContainerHighest,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SevenDayGrid extends StatelessWidget {
   const _SevenDayGrid({
     required this.habits,
@@ -215,38 +364,48 @@ class _SevenDayGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
         child: Column(
           children: [
             Row(
               children: [
-                const SizedBox(width: 84),
-                for (final d in days)
+                const SizedBox(width: 88),
+                for (var i = 0; i < days.length; i++)
                   Expanded(
                     child: Center(
                       child: Text(
-                        DateFormat('E').format(d).substring(0, 1),
-                        style: theme.textTheme.labelSmall,
+                        DateFormat('E').format(days[i]).substring(0, 1),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: i == days.length - 1
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                          fontWeight: i == days.length - 1
+                              ? FontWeight.w800
+                              : FontWeight.w500,
+                        ),
                       ),
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             for (final h in habits)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.symmetric(vertical: 3),
                 child: Row(
                   children: [
                     SizedBox(
-                      width: 84,
+                      width: 88,
                       child: Text(
                         h.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                     for (final d in days)
@@ -270,22 +429,40 @@ class _SevenDayGrid extends StatelessWidget {
 
   Widget _cell(BuildContext context, String val, String kind) {
     final scheme = Theme.of(context).colorScheme;
+    final label = Theme.of(context).textTheme.labelSmall;
     if (kind == 'number') {
-      return Text(
-        val.isEmpty ? '·' : val.split('.').first,
-        style: Theme.of(context).textTheme.labelSmall,
+      return SizedBox(
+        height: 24,
+        child: Center(
+          child: Text(
+            val.isEmpty ? '·' : val.split('.').first,
+            style: label?.copyWith(
+              fontWeight: val.isEmpty ? null : FontWeight.w700,
+              color: val.isEmpty ? scheme.outline : scheme.onSurface,
+            ),
+          ),
+        ),
       );
     }
+    final Color fill;
+    Widget? child;
     if (val == 'x') {
-      return Icon(Icons.check_circle, size: 16, color: scheme.primary);
+      fill = scheme.primary;
+      child = Icon(Icons.check_rounded, size: 14, color: scheme.onPrimary);
+    } else if (val == '-') {
+      fill = scheme.surfaceContainerHigh;
+      child = Text('–', style: label?.copyWith(color: scheme.onSurfaceVariant));
+    } else {
+      fill = scheme.surfaceContainerHighest.withValues(alpha: 0.6);
     }
-    if (val == '-') {
-      return Text('–', style: TextStyle(color: scheme.onSurfaceVariant));
-    }
-    return Icon(
-      Icons.radio_button_unchecked,
-      size: 16,
-      color: scheme.outlineVariant,
+    return Container(
+      width: 24,
+      height: 24,
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Center(child: child),
     );
   }
 }

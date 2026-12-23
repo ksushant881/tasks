@@ -176,7 +176,7 @@ class TasksWidget : GlanceAppWidget() {
         provideContent {
             val prefs = currentState<HomeWidgetGlanceState>().preferences
             val state = WidgetState.fromJson(prefs.getString("tasks_snapshot", null))
-            GlanceTheme {
+            GlanceTheme(colors = WidgetColors.colors) {
                 WidgetContent(context = context, state = state)
             }
         }

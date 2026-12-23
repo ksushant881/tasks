@@ -1,11 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
-// Needed to adapt dynamic_color's Flutter ColorScheme to material_ui.
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart' as m;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:home_widget/home_widget.dart';
@@ -131,14 +127,6 @@ Future<void> weightMain() async {
   );
 }
 
-ColorScheme? _toAppScheme(m.ColorScheme? dynamicScheme) {
-  if (dynamicScheme == null) return null;
-  return ColorScheme.fromSeed(
-    seedColor: dynamicScheme.primary,
-    brightness: dynamicScheme.brightness,
-  );
-}
-
 /// Root widget for the Tasks application.
 class TasksApp extends ConsumerStatefulWidget {
   const TasksApp({super.key});
@@ -168,15 +156,11 @@ class _TasksAppState extends ConsumerState<TasksApp> {
 
   @override
   Widget build(BuildContext context) {
-    return DynamicColorBuilder(
-      builder: (lightDynamic, darkDynamic) {
-        return MaterialApp(
-          title: 'Tasks',
-          theme: AppTheme.light(dynamicScheme: _toAppScheme(lightDynamic)),
-          darkTheme: AppTheme.dark(dynamicScheme: _toAppScheme(darkDynamic)),
-          home: const HomeShell(),
-        );
-      },
+    return MaterialApp(
+      title: 'Tasks',
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      home: const HomeShell(),
     );
   }
 }
@@ -186,15 +170,11 @@ class _QuickAddOverlayApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DynamicColorBuilder(
-      builder: (lightDynamic, darkDynamic) {
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.light(dynamicScheme: _toAppScheme(lightDynamic)),
-          darkTheme: AppTheme.dark(dynamicScheme: _toAppScheme(darkDynamic)),
-          home: const _QuickAddOverlayHost(),
-        );
-      },
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      home: const _QuickAddOverlayHost(),
     );
   }
 }
@@ -261,20 +241,16 @@ class _WeightOverlayApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DynamicColorBuilder(
-      builder: (lightDynamic, darkDynamic) {
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: AppTheme.light(dynamicScheme: _toAppScheme(lightDynamic)),
-          darkTheme: AppTheme.dark(dynamicScheme: _toAppScheme(darkDynamic)),
-          home: _WeightOverlayHost(
-            habitId: habitId,
-            habitName: habitName,
-            initialValue: initialValue,
-            recentValues: recentValues,
-          ),
-        );
-      },
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
+      home: _WeightOverlayHost(
+        habitId: habitId,
+        habitName: habitName,
+        initialValue: initialValue,
+        recentValues: recentValues,
+      ),
     );
   }
 }

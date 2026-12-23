@@ -1,3 +1,4 @@
+import '../habits/habit_progress.dart';
 import '../reminders/reminder_groups.dart';
 import '../sync/models.dart';
 
@@ -157,20 +158,18 @@ WidgetSnapshot buildWidgetSnapshot({
 
   final marks = assignShortLabels(activeHabits);
   final habitItems = <WidgetHabitItem>[];
-  var habitsDone = 0;
-  var habitsTargetTotal = 0;
+  final progress = countHabitProgress(
+    habits: activeHabits,
+    valueByHabit: entryByHabit,
+    weekdayCode: todayCode,
+  );
+  final habitsDone = progress.done;
+  final habitsTargetTotal = progress.total;
 
   for (final h in activeHabits) {
     final val = entryByHabit[h.id] ?? '';
     final skipped = h.skipWeekdays.contains(todayCode);
-    final done = h.kind == 'number' ? val.isNotEmpty : val == 'x';
-    if (!skipped) {
-      habitsTargetTotal++;
-      if (done) habitsDone++;
-    } else if (done) {
-      habitsTargetTotal++;
-      habitsDone++;
-    }
+    final done = isHabitValueDone(h.kind, val);
 
     final displayValue = h.kind == 'number'
         ? (val.isNotEmpty ? _compactWeight(val) : 'kg')

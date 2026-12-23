@@ -32,6 +32,27 @@ void main() {
           s.onErrorContainer,
           s.errorContainer,
         ),
+        (
+          'onPrimaryContainer/primaryContainer',
+          s.onPrimaryContainer,
+          s.primaryContainer,
+        ),
+        (
+          'onTertiaryContainer/tertiaryContainer',
+          s.onTertiaryContainer,
+          s.tertiaryContainer,
+        ),
+        ('onSurfaceVariant/surface', s.onSurfaceVariant, s.surface),
+        ('onSurfaceVariant/card', s.onSurfaceVariant, AppTheme.cardColor(s)),
+        ('error/card', s.error, AppTheme.cardColor(s)),
+        ('tertiary/card', s.tertiary, AppTheme.cardColor(s)),
+        ('primary/card', s.primary, AppTheme.cardColor(s)),
+        // Today summary card: deep green with light text in both modes.
+        (
+          'summary card text',
+          s.brightness == Brightness.light ? s.onPrimary : s.onPrimaryContainer,
+          s.brightness == Brightness.light ? s.primary : s.primaryContainer,
+        ),
       ];
       for (final (name, fg, bg) in pairs) {
         final ratio = _contrastRatio(fg, bg);
