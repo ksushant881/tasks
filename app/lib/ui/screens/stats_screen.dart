@@ -141,6 +141,141 @@ class _HabitStatCard extends StatelessWidget {
   }
 }
 
+/// Weight line chart on a date axis: a missing day breaks the daily line
+/// instead of being drawn over.
+class _WeightChart extends StatelessWidget {
+  const _WeightChart({required this.points});
+
+  final List<WeightPoint> points;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final labelStyle = theme.textTheme.labelSmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+    final start = DateTime(
+      points.first.date.year,
+      points.first.date.month,
+      points.first.date.day,
+    );
+    double x(DateTime d) =>
+        DateTime(d.year, d.month, d.day).difference(start).inDays.toDouble();
+
+    final daily = <FlSpot>[];
+    final average = <FlSpot>[];
+    for (var i = 0; i < points.length; i++) {
+      final p = points[i];
+      if (i > 0 && x(p.date) - x(points[i - 1].date) > 1) {
+        daily.add(FlSpot.nullSpot);
+      }
+      daily.add(FlSpot(x(p.date), p.value));
+      average.add(FlSpot(x(p.date), p.movingAvg7d));
+    }
+
+    final values = [
+      for (final p in points) ...[p.value, p.movingAvg7d],
+    ];
+    var minY = values.reduce((a, b) => a < b ? a : b);
+    var maxY = values.reduce((a, b) => a > b ? a : b);
+    if (maxY - minY < 1) {
+      final mid = (maxY + minY) / 2;
+      minY = mid - 0.5;
+      maxY = mid + 0.5;
+    }
+    final yInterval = ((maxY - minY) / 3 * 10).ceilToDouble() / 10;
+    final maxX = x(points.last.date);
+    final xInterval = maxX <= 0 ? 1.0 : (maxX / 3).ceilToDouble();
+
+    return SizedBox(
+      height: 180,
+      child: LineChart(
+        LineChartData(
+          minY: minY,
+          maxY: maxY,
+          minX: 0,
+          maxX: maxX <= 0 ? 1 : maxX,
+          gridData: const FlGridData(show: false),
+          borderData: FlBorderData(show: false),
+          titlesData: FlTitlesData(
+            topTitles: const AxisTitles(),
+            rightTitles: const AxisTitles(),
+            leftTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 40,
+                interval: yInterval,
+                getTitlesWidget: (v, meta) => SideTitleWidget(
+                  meta: meta,
+                  child: Text(v.toStringAsFixed(1), style: labelStyle),
+                ),
+              ),
+            ),
+            bottomTitles: AxisTitles(
+              sideTitles: SideTitles(
+                showTitles: true,
+                reservedSize: 22,
+                interval: xInterval,
+                getTitlesWidget: (v, meta) {
+                  final d = start.add(Duration(days: v.round()));
+                  return SideTitleWidget(
+                    meta: meta,
+                    child: Text('${d.day}/${d.month}', style: labelStyle),
+                  );
+                },
+              ),
+            ),
+          ),
+          lineBarsData: [
+            LineChartBarData(
+              spots: daily,
+              color: scheme.primary,
+              dotData: const FlDotData(show: true),
+            ),
+            LineChartBarData(
+              spots: average,
+              color: scheme.tertiary,
+              dotData: const FlDotData(show: false),
+              isCurved: true,
+              preventCurveOverShooting: true,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 Color _heatColor(ColorScheme scheme, String state) {
   switch (state) {
     case 'done':
@@ -297,39 +432,14 @@ class _WeightSection extends StatelessWidget {
             ),
             if (pts.isNotEmpty) ...[
               const SizedBox(height: 12),
-              SizedBox(
-                height: 160,
-                child: LineChart(
-                  LineChartData(
-                    gridData: const FlGridData(show: false),
-                    titlesData: const FlTitlesData(
-                      topTitles: AxisTitles(),
-                      rightTitles: AxisTitles(),
-                      bottomTitles: AxisTitles(),
-                    ),
-                    borderData: FlBorderData(show: false),
-                    lineBarsData: [
-                      LineChartBarData(
-                        spots: [
-                          for (var i = 0; i < pts.length; i++)
-                            FlSpot(i.toDouble(), pts[i].value),
-                        ],
-                        color: scheme.primary,
-                        dotData: const FlDotData(show: true),
-                        isCurved: false,
-                      ),
-                      LineChartBarData(
-                        spots: [
-                          for (var i = 0; i < pts.length; i++)
-                            FlSpot(i.toDouble(), pts[i].movingAvg7d),
-                        ],
-                        color: scheme.tertiary,
-                        dotData: const FlDotData(show: false),
-                        isCurved: true,
-                      ),
-                    ],
-                  ),
-                ),
+              _WeightChart(points: pts),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 12,
+                children: [
+                  _LegendDot(color: scheme.primary, label: 'Daily'),
+                  _LegendDot(color: scheme.tertiary, label: '7-day average'),
+                ],
               ),
             ],
           ],
