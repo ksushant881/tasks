@@ -128,7 +128,10 @@ void main() {
     expect(inWin.wakeHabitId, equals('wake-up'));
     expect(inWin.toJson()['show_wake_button'], isTrue);
     expect(snapAt(DateTime(2026, 12, 24, 6, 44)).showWakeButton, isTrue);
-    expect(snapAt(DateTime(2026, 12, 24, 6, 44), done: true).showWakeButton, isFalse);
+    expect(
+      snapAt(DateTime(2026, 12, 24, 6, 44), done: true).showWakeButton,
+      isFalse,
+    );
     expect(snapAt(DateTime(2026, 12, 24, 6, 45)).showWakeButton, isFalse);
   });
 }

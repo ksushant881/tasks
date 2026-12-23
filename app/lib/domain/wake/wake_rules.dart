@@ -1,7 +1,11 @@
 import '../sync/models.dart';
 
 /// Parses an `"HH:MM"` string into `(hour, minute)`, or `(6, 30)` if invalid.
-(int, int) parseHmOrDefault(String hhmm, {int fallbackH = 6, int fallbackM = 30}) {
+(int, int) parseHmOrDefault(
+  String hhmm, {
+  int fallbackH = 6,
+  int fallbackM = 30,
+}) {
   final parts = hhmm.split(':');
   if (parts.length != 2) return (fallbackH, fallbackM);
   final h = int.tryParse(parts[0]);
@@ -35,8 +39,13 @@ DateTime wakeDeadlineForDay({
   required int graceMinutes,
 }) {
   final (h, m) = parseHmOrDefault(goalTime);
-  return DateTime(day.year, day.month, day.day, h, m)
-      .add(Duration(minutes: graceMinutes));
+  return DateTime(
+    day.year,
+    day.month,
+    day.day,
+    h,
+    m,
+  ).add(Duration(minutes: graceMinutes));
 }
 
 /// Returns whether ticking/unticking the wake habit for [day] is allowed at [now].
@@ -60,15 +69,8 @@ bool canTickWakeHabit({
 }
 
 /// Computes bedtime and its 30-minute-earlier reminder time (wrapping 24 h).
-({
-  int bedtimeHour,
-  int bedtimeMinute,
-  int reminderHour,
-  int reminderMinute,
-}) computeBedtime({
-  required String goalTime,
-  required int sleepMinutes,
-}) {
+({int bedtimeHour, int bedtimeMinute, int reminderHour, int reminderMinute})
+computeBedtime({required String goalTime, required int sleepMinutes}) {
   final (h, m) = parseHmOrDefault(goalTime);
   final goalTotal = h * 60 + m;
   final bedtimeTotal = ((goalTotal - sleepMinutes) % 1440 + 1440) % 1440;
@@ -103,7 +105,12 @@ String formatWakeDeadlineMessage({
   required int graceMinutes,
 }) {
   final (h, m) = parseHmOrDefault(goalTime);
-  final deadline = DateTime(2000, 1, 1, h, m)
-      .add(Duration(minutes: graceMinutes));
+  final deadline = DateTime(
+    2000,
+    1,
+    1,
+    h,
+    m,
+  ).add(Duration(minutes: graceMinutes));
   return 'Wake goal was ${formatHm(deadline.hour, deadline.minute)} today';
 }

@@ -92,48 +92,51 @@ void main() {
     expect(early.reminderMinute, equals(30));
   });
 
-  test('isWakeFeatureActive requires enabled + existing active check habit', () {
-    expect(
-      isWakeFeatureActive(
-        enabled: false,
-        wakeHabitId: 'wake-up',
-        habits: const [wakeHabit],
-      ),
-      isFalse,
-    );
-    expect(
-      isWakeFeatureActive(
-        enabled: true,
-        wakeHabitId: null,
-        habits: const [wakeHabit],
-      ),
-      isFalse,
-    );
-    expect(
-      isWakeFeatureActive(
-        enabled: true,
-        wakeHabitId: 'missing',
-        habits: const [wakeHabit],
-      ),
-      isFalse,
-    );
-    expect(
-      isWakeFeatureActive(
-        enabled: true,
-        wakeHabitId: 'weight-kg',
-        habits: const [weightHabit],
-      ),
-      isFalse,
-    );
-    expect(
-      isWakeFeatureActive(
-        enabled: true,
-        wakeHabitId: 'wake-up',
-        habits: const [wakeHabit],
-      ),
-      isTrue,
-    );
-  });
+  test(
+    'isWakeFeatureActive requires enabled + existing active check habit',
+    () {
+      expect(
+        isWakeFeatureActive(
+          enabled: false,
+          wakeHabitId: 'wake-up',
+          habits: const [wakeHabit],
+        ),
+        isFalse,
+      );
+      expect(
+        isWakeFeatureActive(
+          enabled: true,
+          wakeHabitId: null,
+          habits: const [wakeHabit],
+        ),
+        isFalse,
+      );
+      expect(
+        isWakeFeatureActive(
+          enabled: true,
+          wakeHabitId: 'missing',
+          habits: const [wakeHabit],
+        ),
+        isFalse,
+      );
+      expect(
+        isWakeFeatureActive(
+          enabled: true,
+          wakeHabitId: 'weight-kg',
+          habits: const [weightHabit],
+        ),
+        isFalse,
+      );
+      expect(
+        isWakeFeatureActive(
+          enabled: true,
+          wakeHabitId: 'wake-up',
+          habits: const [wakeHabit],
+        ),
+        isTrue,
+      );
+    },
+  );
 
   test('isWidgetWakeWindow covers [goal - 2h, goal + grace) while undone', () {
     // 06:30 goal, 15m grace -> [04:30, 06:45)

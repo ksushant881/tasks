@@ -151,10 +151,7 @@ void main() {
       wakeSleepMinutes: 480,
     );
     expect(p1.bedtimeReminder, isNotNull);
-    expect(
-      p1.bedtimeReminder!.fireAt,
-      equals(DateTime(2026, 12, 24, 22, 0)),
-    );
+    expect(p1.bedtimeReminder!.fireAt, equals(DateTime(2026, 12, 24, 22, 0)));
     expect(
       p1.bedtimeReminder!.body,
       equals('Bedtime in 30 min. Phone down soon.'),
@@ -180,10 +177,7 @@ void main() {
       wakeGraceMinutes: 10,
       wakeSleepMinutes: 540,
     );
-    expect(
-      p2.bedtimeReminder!.fireAt,
-      equals(DateTime(2026, 12, 24, 19, 30)),
-    );
+    expect(p2.bedtimeReminder!.fireAt, equals(DateTime(2026, 12, 24, 19, 30)));
     expect(p2.wakeCheckin!.fireAt, equals(DateTime(2026, 12, 25, 5, 0)));
 
     // Off / no habit picked / habit deleted -> null.

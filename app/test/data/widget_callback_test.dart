@@ -201,60 +201,63 @@ void main() {
     );
   });
 
-  test('wake habit widget tap is refused after deadline, untick still allowed', () async {
-    await db.applySyncResult(
-      const SyncResponse(
-        cursor: 2,
-        habits: [
-          Habit(
-            id: 'wake-up',
-            name: 'Wake up',
-            kind: 'check',
-            position: 2,
-            updatedAt: 100,
-          ),
-        ],
-      ),
-    );
-    await AppSettingsStore(db).setWakeSettings(
-      enabled: true,
-      habitId: 'wake-up',
-      goalTime: '06:30',
-      graceMinutes: 15,
-      sleepMinutes: 480,
-    );
+  test(
+    'wake habit widget tap is refused after deadline, untick still allowed',
+    () async {
+      await db.applySyncResult(
+        const SyncResponse(
+          cursor: 2,
+          habits: [
+            Habit(
+              id: 'wake-up',
+              name: 'Wake up',
+              kind: 'check',
+              position: 2,
+              updatedAt: 100,
+            ),
+          ],
+        ),
+      );
+      await AppSettingsStore(db).setWakeSettings(
+        enabled: true,
+        habitId: 'wake-up',
+        goalTime: '06:30',
+        graceMinutes: 15,
+        sleepMinutes: 480,
+      );
 
-    // 06:45 is refused.
-    expect(
-      await handleWidgetUri(
-        Uri.parse('tasks://habit?id=wake-up'),
-        db: db,
-        now: () => DateTime(2026, 12, 24, 6, 45),
-      ),
-      isFalse,
-    );
-    expect(await db.getAllHabitEntries(), isEmpty);
+      // 06:45 is refused.
+      expect(
+        await handleWidgetUri(
+          Uri.parse('tasks://habit?id=wake-up'),
+          db: db,
+          now: () => DateTime(2026, 12, 24, 6, 45),
+        ),
+        isFalse,
+      );
+      expect(await db.getAllHabitEntries(), isEmpty);
 
-    // 06:44 is allowed.
-    expect(
-      await handleWidgetUri(
-        Uri.parse('tasks://habit?id=wake-up'),
-        db: db,
-        now: () => DateTime(2026, 12, 24, 6, 44),
-      ),
-      isTrue,
-    );
-    expect((await db.getAllHabitEntries()).single.value, equals('x'));
+      // 06:44 is allowed.
+      expect(
+        await handleWidgetUri(
+          Uri.parse('tasks://habit?id=wake-up'),
+          db: db,
+          now: () => DateTime(2026, 12, 24, 6, 44),
+        ),
+        isTrue,
+      );
+      expect((await db.getAllHabitEntries()).single.value, equals('x'));
 
-    // Unticking at 10:00 is allowed.
-    expect(
-      await handleWidgetUri(
-        Uri.parse('tasks://habit?id=wake-up'),
-        db: db,
-        now: () => DateTime(2026, 12, 24, 10, 0),
-      ),
-      isTrue,
-    );
-    expect((await db.getAllHabitEntries()).single.value, equals(''));
-  });
+      // Unticking at 10:00 is allowed.
+      expect(
+        await handleWidgetUri(
+          Uri.parse('tasks://habit?id=wake-up'),
+          db: db,
+          now: () => DateTime(2026, 12, 24, 10, 0),
+        ),
+        isTrue,
+      );
+      expect((await db.getAllHabitEntries()).single.value, equals(''));
+    },
+  );
 }

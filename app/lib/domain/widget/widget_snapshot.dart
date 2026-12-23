@@ -271,8 +271,7 @@ WidgetSnapshot buildWidgetSnapshot({
     wakeHabitId: wakeHabitId,
     habits: activeHabits,
   );
-  final wakeDone =
-      wakeActive && (entryByHabit[wakeHabitId!] ?? '') == 'x';
+  final wakeDone = wakeActive && (entryByHabit[wakeHabitId!] ?? '') == 'x';
   final showWakeButton =
       wakeActive &&
       isWidgetWakeWindow(
