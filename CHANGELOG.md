@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Wake-up goal in Settings (wake habit picker, goal time, grace window, sleep length, computed bedtime/reminder), bedtime reminder & `"I'm up"` check-in notifications, morning `"I'm up"` widget button, deadline enforcement on habit ticks, and `Wake-up` summary card in `Stats`.
+- Default previous year in January and Previous/Next year navigation on `Year in review` and `Good things`.
+
 ### Changed
 - New look: Tasks' own green and amber palette in light and dark (no longer taken from the wallpaper), on the app and the home-screen widget; `dynamic_color` removed.
 - `Today`: summary card with the date, what is left and a habit progress ring; reminders grouped in cards; habits as round tick buttons.

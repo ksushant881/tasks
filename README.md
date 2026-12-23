@@ -1,6 +1,6 @@
 # Tasks
 
-Personal reminders, daily habit tracking, voice/text journaling, and analytics across Android and Obsidian, backed by a lightweight Go + SQLite sync server.
+Personal reminders, daily habit tracking, wake-up goal & bedtime reminders, voice/text journaling, and analytics across Android and Obsidian, backed by a lightweight Go + SQLite sync server.
 
 ![Tasks Today screen](docs/images/app-today.png)
 
