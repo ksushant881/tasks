@@ -4,7 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/sync/models.dart';
+import '../../domain/wake/wake_rules.dart';
+import '../clock_provider.dart';
 import '../providers.dart';
+import 'snackbar_helper.dart';
 import 'weight_dialog.dart';
 
 /// Ticks or unticks a check habit, or asks for the value of a number habit,
@@ -39,6 +42,29 @@ Future<void> toggleOrLogHabit({
     if (picked == null) return;
     await repo.setHabitValue(date: date, habitId: habit.id, value: picked);
   } else {
+    final now = ref.read(clockProvider)();
+    final wake = await ref.read(settingsStoreProvider).loadWakeSettings();
+    final day = DateTime.tryParse(date) ?? now;
+    if (wake.enabled &&
+        habit.id == wake.habitId &&
+        !canTickWakeHabit(
+          now: now,
+          day: day,
+          goalTime: wake.goalTime,
+          graceMinutes: wake.graceMinutes,
+          currentlyDone: value == 'x',
+        )) {
+      if (context.mounted) {
+        showAppSnackBar(
+          context,
+          formatWakeDeadlineMessage(
+            goalTime: wake.goalTime,
+            graceMinutes: wake.graceMinutes,
+          ),
+        );
+      }
+      return;
+    }
     await repo.setHabitValue(
       date: date,
       habitId: habit.id,

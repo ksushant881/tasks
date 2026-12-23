@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/stats/stats.dart';
 import '../../domain/sync/models.dart';
+import '../../domain/wake/wake_rules.dart';
 import '../clock_provider.dart';
 import '../providers.dart';
 import 'year_in_review_screen.dart';
@@ -26,6 +27,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     final habitsAsync = ref.watch(activeHabitsProvider);
     final entriesAsync = ref.watch(habitEntriesProvider);
     final remindersAsync = ref.watch(liveRemindersProvider);
+    final settingsCfg = ref.watch(settingsStateProvider).valueOrNull;
 
     final habits = habitsAsync.valueOrNull ?? const <Habit>[];
     final entries = entriesAsync.valueOrNull ?? const <HabitEntry>[];
@@ -36,6 +38,18 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       entries: entries,
       now: now,
     );
+    final wakeActive =
+        settingsCfg != null &&
+        isWakeFeatureActive(
+          enabled: settingsCfg.wakeEnabled,
+          wakeHabitId: settingsCfg.wakeHabitId,
+          habits: habits,
+        );
+    final wakeHabitStats = wakeActive
+        ? habitStats
+              .where((s) => s.habit.id == settingsCfg.wakeHabitId)
+              .firstOrNull
+        : null;
     final weightHabit = habits.where((h) => h.kind == 'number').firstOrNull;
     final weightStats = weightHabit == null
         ? null
@@ -69,6 +83,10 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
           ],
         ),
         const SizedBox(height: 16),
+        if (wakeHabitStats != null) ...[
+          _WakeUpStatsCard(stats: wakeHabitStats),
+          const SizedBox(height: 16),
+        ],
         Text('Habits', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         if (habitStats.isEmpty)
@@ -93,6 +111,36 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
         const SizedBox(height: 8),
         _ReminderSection(stats: reminderStats),
       ],
+    );
+  }
+}
+
+class _WakeUpStatsCard extends StatelessWidget {
+  const _WakeUpStatsCard({required this.stats});
+
+  final HabitStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final pct30 = stats.last30Pct == null
+        ? '—'
+        : '${(stats.last30Pct! * 100).round()}%';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Wake-up', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 6),
+            Text(
+              'Streak: ${stats.currentStreak}d (best ${stats.bestStreak}d) · '
+              '30d: $pct30 · Most missed: ${stats.mostMissedWeekday ?? '—'}',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

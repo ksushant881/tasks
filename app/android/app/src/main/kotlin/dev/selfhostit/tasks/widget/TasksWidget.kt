@@ -82,6 +82,8 @@ data class WidgetState(
     val staleLabel: String?,
     val habits: List<WidgetHabit>,
     val reminders: List<WidgetReminder>,
+    val showWakeButton: Boolean = false,
+    val wakeHabitId: String? = null,
 ) {
     companion object {
         fun fromJson(raw: String?): WidgetState {
@@ -96,6 +98,8 @@ data class WidgetState(
                     staleLabel = null,
                     habits = emptyList(),
                     reminders = emptyList(),
+                    showWakeButton = false,
+                    wakeHabitId = null,
                 )
             }
             val obj = JSONObject(raw)
@@ -148,6 +152,8 @@ data class WidgetState(
                 staleLabel = staleLabel,
                 habits = habits,
                 reminders = reminders,
+                showWakeButton = obj.optBoolean("show_wake_button", false),
+                wakeHabitId = obj.optString("wake_habit_id", "").ifBlank { null },
             )
         }
     }
@@ -413,21 +419,47 @@ class TasksWidget : GlanceAppWidget() {
             }
             Spacer(modifier = GlanceModifier.width(8.dp))
             Column(
-                modifier = GlanceModifier
-                    .defaultWeight()
-                    .clickable(
-                        actionStartActivity(Intent(context, MainActivity::class.java)),
-                    ),
+                modifier = GlanceModifier.defaultWeight(),
             ) {
-                Text(
-                    text = state.dateLabel,
-                    style = TextStyle(
-                        color = GlanceTheme.colors.onSurface,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    maxLines = 1,
-                )
+                if (state.showWakeButton && state.wakeHabitId != null) {
+                    Box(
+                        modifier = GlanceModifier
+                            .background(GlanceTheme.colors.primary)
+                            .cornerRadius(16.dp)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .semantics { contentDescription = "I'm up" }
+                            .clickable(
+                                actionRunCallback<ToggleHabitCallback>(
+                                    androidx.glance.action.actionParametersOf(
+                                        ToggleHabitCallback.HABIT_ID to state.wakeHabitId,
+                                    ),
+                                ),
+                            ),
+                    ) {
+                        Text(
+                            text = "I'm up",
+                            style = TextStyle(
+                                color = GlanceTheme.colors.onPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                } else {
+                    Text(
+                        text = state.dateLabel,
+                        style = TextStyle(
+                            color = GlanceTheme.colors.onSurface,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        maxLines = 1,
+                        modifier = GlanceModifier.clickable(
+                            actionStartActivity(Intent(context, MainActivity::class.java)),
+                        ),
+                    )
+                }
                 Text(
                     text = state.summaryLabel,
                     style = TextStyle(
@@ -435,6 +467,9 @@ class TasksWidget : GlanceAppWidget() {
                         fontSize = 12.sp,
                     ),
                     maxLines = 1,
+                    modifier = GlanceModifier.clickable(
+                        actionStartActivity(Intent(context, MainActivity::class.java)),
+                    ),
                 )
             }
             if (showMic) {

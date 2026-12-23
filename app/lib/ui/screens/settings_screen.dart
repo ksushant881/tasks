@@ -2,7 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/notifications/notification_service.dart';
+import '../../data/settings/app_settings.dart';
 import '../../data/widget/widget_bridge.dart';
+import '../../domain/sync/models.dart';
+import '../../domain/wake/wake_rules.dart';
+import '../clock_provider.dart';
 import '../providers.dart';
 import '../widgets/labeled_field.dart';
 import '../widgets/snackbar_helper.dart';
@@ -70,9 +75,45 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  Future<void> _saveWake({
+    required bool enabled,
+    required String? habitId,
+    required String goalTime,
+    required int graceMinutes,
+    required int sleepMinutes,
+  }) async {
+    final store = ref.read(settingsStoreProvider);
+    await store.setWakeSettings(
+      enabled: enabled,
+      habitId: habitId,
+      goalTime: goalTime,
+      graceMinutes: graceMinutes,
+      sleepMinutes: sleepMinutes,
+    );
+    ref.invalidate(settingsStateProvider);
+    final db = ref.read(databaseProvider);
+    final now = ref.read(clockProvider);
+    try {
+      await NotificationService().rebuildAlarms(
+        db: db,
+        settingsStore: store,
+        now: now,
+      );
+    } on Object {
+      // Ignored in tests without platform notification channel.
+    }
+    try {
+      await WidgetBridge.pushSnapshot(db: db, settings: store, now: now);
+    } on Object {
+      // Ignored in tests without HomeWidget channel.
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final stateAsync = ref.watch(settingsStateProvider);
+    final habits =
+        ref.watch(activeHabitsProvider).valueOrNull ?? const <Habit>[];
 
     return stateAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -216,6 +257,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               },
             ),
             const Divider(height: 32),
+            _WakeUpSettingsSection(cfg: cfg, habits: habits, onSave: _saveWake),
+            const Divider(height: 32),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Add widget to home screen'),
@@ -236,6 +279,171 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ],
         );
       },
+    );
+  }
+}
+
+class _WakeUpSettingsSection extends StatelessWidget {
+  const _WakeUpSettingsSection({
+    required this.cfg,
+    required this.habits,
+    required this.onSave,
+  });
+
+  final SettingsState cfg;
+  final List<Habit> habits;
+  final Future<void> Function({
+    required bool enabled,
+    required String? habitId,
+    required String goalTime,
+    required int graceMinutes,
+    required int sleepMinutes,
+  })
+  onSave;
+
+  static const _graceChoices = [0, 10, 15, 30];
+  static const _sleepChoices = [360, 390, 420, 450, 480, 510, 540];
+
+  @override
+  Widget build(BuildContext context) {
+    final checkHabits = habits
+        .where((h) => h.active && h.kind == 'check')
+        .toList();
+    final selectedHabitId = checkHabits.any((h) => h.id == cfg.wakeHabitId)
+        ? cfg.wakeHabitId
+        : null;
+    final active = isWakeFeatureActive(
+      enabled: cfg.wakeEnabled,
+      wakeHabitId: selectedHabitId,
+      habits: habits,
+    );
+    final bed = computeBedtime(
+      goalTime: cfg.wakeGoalTime,
+      sleepMinutes: cfg.wakeSleepMinutes,
+    );
+    final bedText = formatHm(bed.bedtimeHour, bed.bedtimeMinute);
+    final remText = formatHm(bed.reminderHour, bed.reminderMinute);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Wake-up', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Wake-up goal'),
+          subtitle: Text(
+            active
+                ? 'Active'
+                : (cfg.wakeEnabled ? 'Pick a wake habit below' : 'Off'),
+          ),
+          value: cfg.wakeEnabled,
+          onChanged: (v) => onSave(
+            enabled: v,
+            habitId: selectedHabitId,
+            goalTime: cfg.wakeGoalTime,
+            graceMinutes: cfg.wakeGraceMinutes,
+            sleepMinutes: cfg.wakeSleepMinutes,
+          ),
+        ),
+        DropdownButtonFormField<String?>(
+          initialValue: selectedHabitId,
+          decoration: const InputDecoration(
+            labelText: 'Wake habit',
+            border: OutlineInputBorder(),
+          ),
+          items: [
+            const DropdownMenuItem<String?>(value: null, child: Text('None')),
+            for (final h in checkHabits)
+              DropdownMenuItem<String?>(value: h.id, child: Text(h.name)),
+          ],
+          onChanged: (v) => onSave(
+            enabled: cfg.wakeEnabled,
+            habitId: v,
+            goalTime: cfg.wakeGoalTime,
+            graceMinutes: cfg.wakeGraceMinutes,
+            sleepMinutes: cfg.wakeSleepMinutes,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Wake goal'),
+          subtitle: Text(cfg.wakeGoalTime),
+          trailing: const Icon(Icons.access_time),
+          onTap: () async {
+            final (gh, gm) = parseHmOrDefault(cfg.wakeGoalTime);
+            final picked = await showTimePicker(
+              context: context,
+              initialTime: TimeOfDay(hour: gh, minute: gm),
+            );
+            if (picked == null) return;
+            await onSave(
+              enabled: cfg.wakeEnabled,
+              habitId: selectedHabitId,
+              goalTime: formatHm(picked.hour, picked.minute),
+              graceMinutes: cfg.wakeGraceMinutes,
+              sleepMinutes: cfg.wakeSleepMinutes,
+            );
+          },
+        ),
+        DropdownButtonFormField<int>(
+          initialValue: _graceChoices.contains(cfg.wakeGraceMinutes)
+              ? cfg.wakeGraceMinutes
+              : 15,
+          decoration: const InputDecoration(
+            labelText: 'Grace window',
+            border: OutlineInputBorder(),
+          ),
+          items: [
+            for (final g in _graceChoices)
+              DropdownMenuItem<int>(value: g, child: Text('$g min')),
+          ],
+          onChanged: (v) {
+            if (v == null) return;
+            onSave(
+              enabled: cfg.wakeEnabled,
+              habitId: selectedHabitId,
+              goalTime: cfg.wakeGoalTime,
+              graceMinutes: v,
+              sleepMinutes: cfg.wakeSleepMinutes,
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<int>(
+          initialValue: _sleepChoices.contains(cfg.wakeSleepMinutes)
+              ? cfg.wakeSleepMinutes
+              : 480,
+          decoration: const InputDecoration(
+            labelText: 'Sleep length',
+            border: OutlineInputBorder(),
+          ),
+          items: [
+            for (final s in _sleepChoices)
+              DropdownMenuItem<int>(
+                value: s,
+                child: Text(s % 60 == 0 ? '${s ~/ 60} h' : '${s ~/ 60} h 30 m'),
+              ),
+          ],
+          onChanged: (v) {
+            if (v == null) return;
+            onSave(
+              enabled: cfg.wakeEnabled,
+              habitId: selectedHabitId,
+              goalTime: cfg.wakeGoalTime,
+              graceMinutes: cfg.wakeGraceMinutes,
+              sleepMinutes: v,
+            );
+          },
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Bedtime $bedText, reminder $remText',
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      ],
     );
   }
 }
