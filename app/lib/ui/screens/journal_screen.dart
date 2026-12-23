@@ -48,11 +48,13 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
     }
     await _player.setFilePath(file.path);
     if (mounted) setState(() => _playingId = entry.id);
-    unawaited(_player.play().then((_) {
-      if (mounted && _playingId == entry.id) {
-        setState(() => _playingId = null);
-      }
-    }));
+    unawaited(
+      _player.play().then((_) {
+        if (mounted && _playingId == entry.id) {
+          setState(() => _playingId = null);
+        }
+      }),
+    );
   }
 
   void _openRecordSheet(String kind) {
@@ -178,9 +180,8 @@ class _JournalEntryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final timeText = DateFormat(
-      'HH:mm',
-    ).format(DateTime.fromMillisecondsSinceEpoch(entry.createdAt));
+    final timeText = DateFormat('HH:mm')
+        .format(DateTime.fromMillisecondsSinceEpoch(entry.createdAt));
 
     final bodyText = entry.text.isNotEmpty
         ? entry.text
@@ -209,7 +210,9 @@ class _JournalEntryCard extends StatelessWidget {
                     ),
                   ),
                 Text(
-                  entry.kind == 'good_thing' ? 'Good thing · $timeText' : timeText,
+                  entry.kind == 'good_thing'
+                      ? 'Good thing · $timeText'
+                      : timeText,
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -285,7 +288,10 @@ class _RecordOrTypeSheetState extends ConsumerState<_RecordOrTypeSheet> {
     final allowed = await _recorder.hasPermission();
     if (!allowed) {
       if (mounted) {
-        showAppSnackBar(context, 'Microphone permission is required to record.');
+        showAppSnackBar(
+          context,
+          'Microphone permission is required to record.',
+        );
       }
       return;
     }

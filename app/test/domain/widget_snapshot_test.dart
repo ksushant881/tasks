@@ -23,17 +23,8 @@ void main() {
           remindTime: '17:00',
           updatedAt: 100,
         ),
-        Reminder(
-          id: 'r4',
-          title: 'Buy milk',
-          updatedAt: 100,
-        ),
-        Reminder(
-          id: 'r5',
-          title: 'Learn piano',
-          someday: true,
-          updatedAt: 100,
-        ),
+        Reminder(id: 'r4', title: 'Buy milk', updatedAt: 100),
+        Reminder(id: 'r5', title: 'Learn piano', someday: true, updatedAt: 100),
         Reminder(
           id: 'r3',
           title: 'Weekly review',

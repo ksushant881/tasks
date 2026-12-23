@@ -14,7 +14,8 @@ class YearInReviewScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final habits = ref.watch(activeHabitsProvider).valueOrNull ?? const <Habit>[];
+    final habits =
+        ref.watch(activeHabitsProvider).valueOrNull ?? const <Habit>[];
     final entries =
         ref.watch(habitEntriesProvider).valueOrNull ?? const <HabitEntry>[];
     final reminders =

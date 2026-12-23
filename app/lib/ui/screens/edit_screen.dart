@@ -212,9 +212,7 @@ class _EditReminderScreenState extends ConsumerState<EditReminderScreen> {
                 }
               });
             },
-            icon: Icon(
-              _someday ? Icons.today_outlined : Icons.inbox_outlined,
-            ),
+            icon: Icon(_someday ? Icons.today_outlined : Icons.inbox_outlined),
             label: Text(_someday ? 'Move to Today' : 'Move to Someday'),
           ),
           const SizedBox(height: 24),

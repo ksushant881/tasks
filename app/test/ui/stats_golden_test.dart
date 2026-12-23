@@ -41,7 +41,9 @@ List<Override> _statsOverrides() {
     final d = fixedTestNow.subtract(Duration(days: i));
     final iso = formatIsoDate(d);
     if (d.weekday != DateTime.tuesday && i % 4 != 0) {
-      entries.add(HabitEntry(date: iso, habitId: 'gym', value: 'x', updatedAt: 1));
+      entries.add(
+        HabitEntry(date: iso, habitId: 'gym', value: 'x', updatedAt: 1),
+      );
     }
     if (i % 3 != 0) {
       entries.add(
