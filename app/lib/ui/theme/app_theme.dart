@@ -238,7 +238,6 @@ class AppTheme {
         fillColor: isLight
             ? scheme.surfaceContainerLowest
             : scheme.surfaceContainerHigh,
-        floatingLabelBehavior: FloatingLabelBehavior.never,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,
           vertical: 14,
