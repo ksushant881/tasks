@@ -144,7 +144,10 @@ class _TasksAppState extends ConsumerState<TasksApp> {
     // Pick up habit ticks and completions made from the home-screen widget
     // while the app was in the background.
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.read(databaseProvider).refreshAfterExternalWrites(),
+      onResume: () {
+        ref.read(databaseProvider).refreshAfterExternalWrites();
+        unawaited(ref.read(syncServiceProvider).syncNow());
+      },
     );
   }
 

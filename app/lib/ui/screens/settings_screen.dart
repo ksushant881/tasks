@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/platform.dart';
 import '../../data/notifications/notification_service.dart';
 import '../../data/settings/app_settings.dart';
 import '../../data/widget/widget_bridge.dart';
@@ -145,7 +146,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ),
               ),
-            if (cfg.exactAlarmsDenied)
+            if (cfg.exactAlarmsDenied && !isIOS)
               Card(
                 color: Theme.of(context).colorScheme.secondaryContainer,
                 child: Padding(
@@ -259,17 +260,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const Divider(height: 32),
             _WakeUpSettingsSection(cfg: cfg, habits: habits, onSave: _saveWake),
             const Divider(height: 32),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Add widget to home screen'),
-              subtitle: const Text('Pin the Tasks widget on your launcher'),
-              trailing: const Icon(Icons.widgets_outlined),
-              onTap: () async {
-                await WidgetBridge.requestPinWidget();
-                if (!context.mounted) return;
-                showAppSnackBar(context, 'Widget pin requested');
-              },
-            ),
+            if (!isIOS)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Add widget to home screen'),
+                subtitle: const Text('Pin the Tasks widget on your launcher'),
+                trailing: const Icon(Icons.widgets_outlined),
+                onTap: () async {
+                  await WidgetBridge.requestPinWidget();
+                  if (!context.mounted) return;
+                  showAppSnackBar(context, 'Widget pin requested');
+                },
+              ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Open-source licences'),

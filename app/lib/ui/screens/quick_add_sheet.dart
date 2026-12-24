@@ -151,56 +151,62 @@ class _QuickAddSheetState extends ConsumerState<QuickAddSheet> {
     final chipLabel = _formatChipLabel(dueDate, remindTime, isSomeday);
     final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('New reminder', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _controller,
-            autofocus: true,
-            textInputAction: TextInputAction.done,
-            decoration: const InputDecoration(
-              hintText: 'Pay rent tomorrow at 5pm',
-              floatingLabelBehavior: FloatingLabelBehavior.never,
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'New reminder',
+              style: Theme.of(context).textTheme.titleMedium,
             ),
-            onSubmitted: (_) => _save(parsed, dueDate, remindTime, isSomeday),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              if (chipLabel != null)
-                InputChip(
-                  avatar: const Icon(Icons.event, size: 18),
-                  label: Text(chipLabel),
-                  onPressed: () => _pickDateTime(dueDate, remindTime),
-                  onDeleted: () {
-                    setState(() {
-                      _clearedDate = true;
-                      _overrideDueDate = null;
-                      _overrideTime = null;
-                    });
-                  },
-                )
-              else
-                ActionChip(
-                  avatar: const Icon(Icons.event_outlined, size: 18),
-                  label: const Text('Add date'),
-                  onPressed: () => _pickDateTime(null, null),
-                ),
-              const Spacer(),
-              FilledButton(
-                onPressed: parsed.title.isEmpty || _saving
-                    ? null
-                    : () => _save(parsed, dueDate, remindTime, isSomeday),
-                child: const Text('Save'),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              decoration: const InputDecoration(
+                hintText: 'Pay rent tomorrow at 5pm',
+                floatingLabelBehavior: FloatingLabelBehavior.never,
               ),
-            ],
-          ),
-        ],
+              onSubmitted: (_) => _save(parsed, dueDate, remindTime, isSomeday),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                if (chipLabel != null)
+                  InputChip(
+                    avatar: const Icon(Icons.event, size: 18),
+                    label: Text(chipLabel),
+                    onPressed: () => _pickDateTime(dueDate, remindTime),
+                    onDeleted: () {
+                      setState(() {
+                        _clearedDate = true;
+                        _overrideDueDate = null;
+                        _overrideTime = null;
+                      });
+                    },
+                  )
+                else
+                  ActionChip(
+                    avatar: const Icon(Icons.event_outlined, size: 18),
+                    label: const Text('Add date'),
+                    onPressed: () => _pickDateTime(null, null),
+                  ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: parsed.title.isEmpty || _saving
+                      ? null
+                      : () => _save(parsed, dueDate, remindTime, isSomeday),
+                  child: const Text('Save'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

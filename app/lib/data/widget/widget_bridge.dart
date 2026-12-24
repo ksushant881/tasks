@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:home_widget/home_widget.dart';
 
 import '../../core/clock.dart';
+import '../../core/platform.dart';
 import '../../domain/dateparse/date_parser.dart';
 import '../../domain/reminders/reminder_groups.dart';
 import '../../domain/wake/wake_rules.dart';
@@ -140,6 +141,7 @@ Future<void> widgetBackgroundCallback(Uri? uri) async {
 /// Bridges Drift state to Android Jetpack Glance via `home_widget`.
 class WidgetBridge {
   static Future<void> initialize() async {
+    if (isIOS) return;
     await HomeWidget.registerInteractivityCallback(widgetBackgroundCallback);
   }
 
@@ -148,6 +150,7 @@ class WidgetBridge {
     required AppSettingsStore settings,
     required DateTime Function() now,
   }) async {
+    if (isIOS) return;
     final cfg = await settings.load();
     final reminders = await db.getAllReminders();
     final habits = await db.getAllHabits();
@@ -175,8 +178,9 @@ class WidgetBridge {
     );
   }
 
-  static Future<void> requestPinWidget() {
-    return HomeWidget.requestPinWidget(
+  static Future<void> requestPinWidget() async {
+    if (isIOS) return;
+    await HomeWidget.requestPinWidget(
       qualifiedAndroidName: qualifiedAndroidWidgetName,
     );
   }
