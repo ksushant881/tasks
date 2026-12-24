@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- iOS app target (`app/ios/`), `DarwinNotificationCategory` background actions, 60-notification iOS alarm cap (`capAlarmPlanForIos`), app-resume sync, `home_widget`/exact-alarm platform guards, iPhone safe-area/keyboard layout tests, and `.github/workflows/ios.yml` unsigned `Tasks.ipa` workflow.
 - Wake-up goal in Settings (wake habit picker, goal time, grace window, sleep length, computed bedtime/reminder), bedtime reminder & `"I'm up"` check-in notifications, morning `"I'm up"` widget button, deadline enforcement on habit ticks, and `Wake-up` summary card in `Stats`.
 - Default previous year in January and Previous/Next year navigation on `Year in review` and `Good things`.
 

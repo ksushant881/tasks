@@ -29,6 +29,12 @@ flutter pub get
 flutter build apk --release --split-per-abi --split-debug-info=build/debug-info
 ```
 
+### iPhone (unsigned IPA)
+
+1. In GitHub, open **Actions** -> **iOS Unsigned Build** -> **Run workflow** (or push an `ios-*` tag), then download the `tasks-ios-unsigned-ipa` artifact (`Tasks.ipa`).
+2. Install `Tasks.ipa` on iPhone with **SideStore** using a free Apple ID (re-sign every 7 days).
+3. Not yet available on iOS: the home-screen widget (WidgetKit extension), and background sync runs only when iOS schedules `BGTaskScheduler` (the app also syncs on launch and resume).
+
 ### Vault sync tool (`tasks-vault`)
 
 ```sh
