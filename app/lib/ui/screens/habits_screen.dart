@@ -89,7 +89,12 @@ class HabitsScreen extends ConsumerWidget {
               title: 'Last 7 days',
               icon: Icons.calendar_view_week,
             ),
-            _SevenDayGrid(habits: habits, days: days, lookup: lookup),
+            _SevenDayGrid(
+              habits: habits,
+              days: days,
+              lookup: lookup,
+              allEntries: entries,
+            ),
           ],
         );
       },
@@ -350,19 +355,22 @@ class _WeekDots extends StatelessWidget {
   }
 }
 
-class _SevenDayGrid extends StatelessWidget {
+/// Last 7 days; tapping a cell ticks, unticks or logs that habit for that day.
+class _SevenDayGrid extends ConsumerWidget {
   const _SevenDayGrid({
     required this.habits,
     required this.days,
     required this.lookup,
+    required this.allEntries,
   });
 
   final List<Habit> habits;
   final List<DateTime> days;
   final Map<(String, String), String> lookup;
+  final List<HabitEntry> allEntries;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Card(
@@ -410,18 +418,50 @@ class _SevenDayGrid extends StatelessWidget {
                     ),
                     for (final d in days)
                       Expanded(
-                        child: Center(
-                          child: _cell(
-                            context,
-                            lookup[(formatIsoDate(d), h.id)] ?? '',
-                            h.kind,
-                          ),
+                        child: _tapCell(
+                          context,
+                          ref,
+                          h,
+                          formatIsoDate(d),
+                          lookup[(formatIsoDate(d), h.id)] ?? '',
                         ),
                       ),
                   ],
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tapCell(
+    BuildContext context,
+    WidgetRef ref,
+    Habit habit,
+    String date,
+    String val,
+  ) {
+    final done = val == 'x';
+    return Semantics(
+      button: true,
+      label: habit.kind == 'number'
+          ? 'Log ${habit.name} on $date'
+          : '${done ? 'Untick' : 'Tick'} ${habit.name} on $date',
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadii.control),
+        onTap: () => toggleOrLogHabit(
+          context: context,
+          ref: ref,
+          habit: habit,
+          date: date,
+          value: val,
+          allEntries: allEntries,
+        ),
+        child: SizedBox(
+          height: 36,
+          child: Center(child: _cell(context, val, habit.kind)),
         ),
       ),
     );
