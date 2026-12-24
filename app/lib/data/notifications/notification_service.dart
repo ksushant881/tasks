@@ -4,6 +4,7 @@ import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/clock.dart';
+import '../../core/platform.dart';
 import '../../domain/notifications/alarm_plan.dart';
 import '../../domain/reminders/reminder_groups.dart';
 import '../../domain/wake/wake_rules.dart';
@@ -15,6 +16,10 @@ import '../widget/widget_bridge.dart';
 
 const String reminderChannelId = 'tasks_reminders';
 const String nudgeChannelId = 'tasks_nudges';
+const String iosCategoryReminder = 'tasks_reminder';
+const String iosCategoryBedtime = 'tasks_bedtime';
+const String iosCategoryWake = 'tasks_wake';
+const String iosCategoryWeight = 'tasks_weight';
 const int eveningNudgeNotificationId = 900001;
 const int morningWeightNotificationId = 900002;
 const int bedtimeNotificationId = 900003;
@@ -205,7 +210,47 @@ class NotificationService {
     const androidInit = AndroidInitializationSettings(
       '@drawable/ic_notification',
     );
-    const initSettings = InitializationSettings(android: androidInit);
+    final darwinInit = DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+      notificationCategories: [
+        DarwinNotificationCategory(
+          iosCategoryReminder,
+          actions: [
+            DarwinNotificationAction.plain(actionDone, 'Done'),
+            DarwinNotificationAction.plain(actionSnooze1h, 'Snooze 1 h'),
+            DarwinNotificationAction.plain(actionTomorrow, 'Tomorrow'),
+          ],
+        ),
+        DarwinNotificationCategory(
+          iosCategoryBedtime,
+          actions: [
+            DarwinNotificationAction.plain(actionGoingToBed, 'Going to bed'),
+            DarwinNotificationAction.plain(actionSnooze15m, 'Snooze 15 min'),
+          ],
+        ),
+        DarwinNotificationCategory(
+          iosCategoryWake,
+          actions: [DarwinNotificationAction.plain(actionImUp, "I'm up")],
+        ),
+        DarwinNotificationCategory(
+          iosCategoryWeight,
+          actions: [
+            DarwinNotificationAction.text(
+              actionWeightReply,
+              'Log weight',
+              buttonTitle: 'Save',
+              placeholder: 'Weight (kg)',
+            ),
+          ],
+        ),
+      ],
+    );
+    final initSettings = InitializationSettings(
+      android: androidInit,
+      iOS: darwinInit,
+    );
     await _plugin.initialize(
       initSettings,
       onDidReceiveNotificationResponse: handleNotificationAction,
@@ -218,6 +263,11 @@ class NotificationService {
           AndroidFlutterLocalNotificationsPlugin
         >();
     await androidPlugin?.requestNotificationsPermission();
+    final iosPlugin = _plugin
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >();
+    await iosPlugin?.requestPermissions(alert: true, badge: true, sound: true);
     _initialized = true;
   }
 
@@ -252,18 +302,23 @@ class NotificationService {
       wakeSleepMinutes: cfg.wakeSleepMinutes,
     );
 
+    final effectivePlan = isIOS ? capAlarmPlanForIos(plan) : plan;
+
     final androidPlugin = _plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
-    final canExact =
-        await androidPlugin?.canScheduleExactNotifications() ?? true;
-    await db.setMeta('exact_alarms_denied', canExact ? '0' : '1');
+    final canExact = isIOS
+        ? true
+        : (await androidPlugin?.canScheduleExactNotifications() ?? true);
+    if (!isIOS) {
+      await db.setMeta('exact_alarms_denied', canExact ? '0' : '1');
+    }
     final scheduleMode = canExact
         ? AndroidScheduleMode.exactAllowWhileIdle
         : AndroidScheduleMode.inexactAllowWhileIdle;
 
-    for (final alarm in plan.reminderAlarms) {
+    for (final alarm in effectivePlan.reminderAlarms) {
       final notifId = alarm.reminderId.hashCode & 0x7fffffff;
       await _plugin.zonedSchedule(
         notifId,
@@ -283,6 +338,9 @@ class NotificationService {
               AndroidNotificationAction(actionTomorrow, 'Tomorrow'),
             ],
           ),
+          iOS: DarwinNotificationDetails(
+            categoryIdentifier: iosCategoryReminder,
+          ),
         ),
         payload: 'reminder:${alarm.reminderId}',
         androidScheduleMode: scheduleMode,
@@ -291,12 +349,12 @@ class NotificationService {
       );
     }
 
-    if (plan.eveningNudge != null) {
+    if (effectivePlan.eveningNudge != null) {
       await _plugin.zonedSchedule(
         eveningNudgeNotificationId,
         'Daily habits',
-        plan.eveningNudge!.body,
-        tz.TZDateTime.from(plan.eveningNudge!.fireAt, tz.local),
+        effectivePlan.eveningNudge!.body,
+        tz.TZDateTime.from(effectivePlan.eveningNudge!.fireAt, tz.local),
         const NotificationDetails(
           android: AndroidNotificationDetails(
             nudgeChannelId,
@@ -304,6 +362,7 @@ class NotificationService {
             channelDescription: 'Daily habit and weight reminders',
             importance: Importance.defaultImportance,
           ),
+          iOS: DarwinNotificationDetails(),
         ),
         androidScheduleMode: scheduleMode,
         uiLocalNotificationDateInterpretation:
@@ -311,12 +370,12 @@ class NotificationService {
       );
     }
 
-    if (plan.morningWeightAt != null) {
+    if (effectivePlan.morningWeightAt != null) {
       await _plugin.zonedSchedule(
         morningWeightNotificationId,
         "Log today's weight",
         'Enter weight in kg',
-        tz.TZDateTime.from(plan.morningWeightAt!, tz.local),
+        tz.TZDateTime.from(effectivePlan.morningWeightAt!, tz.local),
         const NotificationDetails(
           android: AndroidNotificationDetails(
             nudgeChannelId,
@@ -331,6 +390,7 @@ class NotificationService {
               ),
             ],
           ),
+          iOS: DarwinNotificationDetails(categoryIdentifier: iosCategoryWeight),
         ),
         androidScheduleMode: scheduleMode,
         uiLocalNotificationDateInterpretation:
@@ -338,12 +398,12 @@ class NotificationService {
       );
     }
 
-    if (plan.bedtimeReminder != null) {
+    if (effectivePlan.bedtimeReminder != null) {
       await _plugin.zonedSchedule(
         bedtimeNotificationId,
         'Bedtime',
-        plan.bedtimeReminder!.body,
-        tz.TZDateTime.from(plan.bedtimeReminder!.fireAt, tz.local),
+        effectivePlan.bedtimeReminder!.body,
+        tz.TZDateTime.from(effectivePlan.bedtimeReminder!.fireAt, tz.local),
         const NotificationDetails(
           android: AndroidNotificationDetails(
             nudgeChannelId,
@@ -364,6 +424,9 @@ class NotificationService {
               ),
             ],
           ),
+          iOS: DarwinNotificationDetails(
+            categoryIdentifier: iosCategoryBedtime,
+          ),
         ),
         payload: 'wake:bedtime',
         androidScheduleMode: scheduleMode,
@@ -372,12 +435,12 @@ class NotificationService {
       );
     }
 
-    if (plan.wakeCheckin != null) {
+    if (effectivePlan.wakeCheckin != null) {
       await _plugin.zonedSchedule(
         wakeCheckinNotificationId,
         'Wake up',
         'Time to get up',
-        tz.TZDateTime.from(plan.wakeCheckin!.fireAt, tz.local),
+        tz.TZDateTime.from(effectivePlan.wakeCheckin!.fireAt, tz.local),
         NotificationDetails(
           android: AndroidNotificationDetails(
             nudgeChannelId,
@@ -385,7 +448,7 @@ class NotificationService {
             channelDescription: 'Daily habit and weight reminders',
             importance: Importance.high,
             priority: Priority.high,
-            timeoutAfter: plan.wakeCheckin!.timeoutAfterMs,
+            timeoutAfter: effectivePlan.wakeCheckin!.timeoutAfterMs,
             actions: const [
               AndroidNotificationAction(
                 actionImUp,
@@ -394,8 +457,11 @@ class NotificationService {
               ),
             ],
           ),
+          iOS: const DarwinNotificationDetails(
+            categoryIdentifier: iosCategoryWake,
+          ),
         ),
-        payload: 'wake:${plan.wakeCheckin!.habitId}',
+        payload: 'wake:${effectivePlan.wakeCheckin!.habitId}',
         androidScheduleMode: scheduleMode,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
@@ -439,6 +505,7 @@ class NotificationService {
             ),
           ],
         ),
+        iOS: DarwinNotificationDetails(categoryIdentifier: iosCategoryBedtime),
       ),
       payload: 'wake:bedtime',
       androidScheduleMode: scheduleMode,

@@ -217,6 +217,27 @@ AlarmPlan buildAlarmPlan({
   );
 }
 
+/// Caps [plan] to at most [maxCount] pending notifications for iOS (64-item OS limit),
+/// keeping the daily standing notifications first and the soonest reminders after.
+AlarmPlan capAlarmPlanForIos(AlarmPlan plan, {int maxCount = 60}) {
+  var standing = 0;
+  if (plan.eveningNudge != null) standing++;
+  if (plan.morningWeightAt != null) standing++;
+  if (plan.bedtimeReminder != null) standing++;
+  if (plan.wakeCheckin != null) standing++;
+  final remaining = (maxCount - standing).clamp(0, maxCount);
+  final cappedReminders = plan.reminderAlarms.length <= remaining
+      ? plan.reminderAlarms
+      : plan.reminderAlarms.sublist(0, remaining);
+  return AlarmPlan(
+    reminderAlarms: cappedReminders,
+    eveningNudge: plan.eveningNudge,
+    morningWeightAt: plan.morningWeightAt,
+    bedtimeReminder: plan.bedtimeReminder,
+    wakeCheckin: plan.wakeCheckin,
+  );
+}
+
 (int, int)? _parseHm(String hhmm) {
   final parts = hhmm.split(':');
   if (parts.length != 2) return null;

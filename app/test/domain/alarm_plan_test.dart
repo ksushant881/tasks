@@ -229,4 +229,66 @@ void main() {
     expect(deletedHabit.bedtimeReminder, isNull);
     expect(deletedHabit.wakeCheckin, isNull);
   });
+
+  test('capAlarmPlanForIos caps at 60 keeping standing daily alarms first', () {
+    const wakeHabit = Habit(
+      id: 'wake-up',
+      name: 'Wake up',
+      kind: 'check',
+      position: 0,
+      updatedAt: 100,
+    );
+    const weightHabit = Habit(
+      id: 'weight-kg',
+      name: 'Weight (kg)',
+      kind: 'number',
+      position: 1,
+      updatedAt: 100,
+    );
+    final reminders = [
+      for (var i = 0; i < 70; i++)
+        Reminder(
+          id: 'r-$i',
+          title: 'Task $i',
+          dueDate: '2026-12-${(19 + (i ~/ 10)).toString().padLeft(2, '0')}',
+          remindTime: '${(9 + (i % 10)).toString().padLeft(2, '0')}:00',
+          updatedAt: 100,
+        ),
+    ];
+
+    final fullPlan = buildAlarmPlan(
+      now: now,
+      reminders: reminders,
+      habits: const [wakeHabit, weightHabit],
+      entries: const [],
+      defaultReminderTime: '09:00',
+      eveningNudgeEnabled: true,
+      eveningNudgeTime: '21:30',
+      morningWeightEnabled: true,
+      morningWeightTime: '08:00',
+      wakeEnabled: true,
+      wakeHabitId: 'wake-up',
+      wakeGoalTime: '06:30',
+      wakeGraceMinutes: 15,
+      wakeSleepMinutes: 480,
+    );
+    // Android keeps all 70.
+    expect(fullPlan.reminderAlarms, hasLength(70));
+
+    final iosPlan = capAlarmPlanForIos(fullPlan);
+    // 4 standing daily alarms + 56 soonest reminders = 60 total.
+    expect(iosPlan.eveningNudge, isNotNull);
+    expect(iosPlan.morningWeightAt, isNotNull);
+    expect(iosPlan.bedtimeReminder, isNotNull);
+    expect(iosPlan.wakeCheckin, isNotNull);
+    expect(iosPlan.reminderAlarms, hasLength(56));
+    expect(
+      iosPlan.reminderAlarms.first.fireAt,
+      equals(fullPlan.reminderAlarms.first.fireAt),
+    );
+    expect(
+      iosPlan.reminderAlarms.last.fireAt,
+      equals(fullPlan.reminderAlarms[55].fireAt),
+    );
+  });
 }
