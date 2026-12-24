@@ -33,10 +33,10 @@ If the server database is lost or corrupted:
 
 ## Set up `tasks-vault` on Windows
 
-1. Build the binary: `go build -o "$env:LOCALAPPDATA\tasks-vault\bin\tasks-vault.exe" ./cmd/tasks-vault`.
-2. Create `%APPDATA%\tasks-vault\config.json` (`server_url`, `vault_path`, `habit_skip_weekdays`) and `%APPDATA%\tasks-vault\token` (raw `vault` bearer token).
-3. Test with `"$env:LOCALAPPDATA\tasks-vault\bin\tasks-vault.exe" sync --dry-run` before the first real write (prints unified diffs without writing to the server or vault).
-4. Register the 15-minute + logon hidden scheduled task by running `scripts/install-vault-task.ps1`.
+1. Create `%APPDATA%\tasks-vault\config.json` (`server_url`, `vault_path`, `habit_skip_weekdays`) and `%APPDATA%\tasks-vault\token` (raw `vault` bearer token).
+2. Build a console binary and test with it before the first real write: `go build -o tasks-vault.exe ./cmd/tasks-vault`, then `.\tasks-vault.exe sync --dry-run` (prints unified diffs without writing to the server or vault).
+3. Build the binary for the scheduled task without a console window, so no window flashes every 15 minutes: `go build -ldflags "-H=windowsgui" -o "$env:LOCALAPPDATA\tasks-vault\bin\tasks-vault.exe" ./cmd/tasks-vault`. This build prints nothing in a terminal; use the console build from step 2 for dry runs.
+4. Register the 15-minute + logon scheduled task for the current user by running `scripts/install-vault-task.ps1` (no admin rights needed).
 5. To remove the scheduled task later, run `scripts/uninstall-vault-task.ps1`.
 
 ## Voice journal and audio cleanup
