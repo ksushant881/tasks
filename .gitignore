@@ -21,3 +21,10 @@ dist/
 /tasksd
 /tasks-vault
 coverage.out
+
+# iOS / Xcode
+**/Pods/
+app/ios/Flutter/ephemeral/
+*.xcuserstate
+**/xcuserdata/
+**/DerivedData/
