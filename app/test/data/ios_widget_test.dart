@@ -153,6 +153,19 @@ void main() {
         ],
         [false, false, true, false, false, true, false],
       );
+
+      await settings.setVoiceNotes(false);
+      await WidgetBridge.pushSnapshot(
+        db: db,
+        settings: settings,
+        now: () => DateTime(2026, 12, 18, 14),
+      );
+      final silent = jsonDecode(
+        (calls.lastWhere((c) => c.method == 'saveWidgetData').arguments
+                as Map)['data']
+            as String,
+      ) as List;
+      expect(((silent.first as Map)['snapshot'] as Map)['voice_notes'], false);
     },
   );
 }
