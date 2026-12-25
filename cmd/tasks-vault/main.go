@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,6 +34,7 @@ type State struct {
 	Entries        []syncmodel.HabitEntry       `json:"entries"`
 	JournalEntries []syncmodel.JournalEntry     `json:"journal_entries,omitempty"`
 	JournalRetries map[string]int               `json:"journal_retries,omitempty"`
+	Habits         []syncmodel.Habit            `json:"habits,omitempty"`
 }
 
 func main() {
@@ -171,7 +173,10 @@ func syncWithDeps(cfgDir string, dryRun bool, now time.Time, post postSyncFunc, 
 		Device: "vault",
 	}
 	if !dryRun {
-		req.Habits = table.ToSyncHabits(cfg.HabitSkipWeekdays, nowMs)
+		req.Habits = append(
+			table.ToSyncHabits(cfg.HabitSkipWeekdays, nowMs),
+			removedHabits(state.Habits, table.Columns, nowMs)...,
+		)
 	}
 
 	resp, err := post(cfg.ServerURL, token, req)
@@ -266,6 +271,7 @@ func syncWithDeps(cfgDir string, dryRun bool, now time.Time, post postSyncFunc, 
 		return err
 	}
 
+	state.Habits = table.ToSyncHabits(cfg.HabitSkipWeekdays, nowMs)
 	state.Cursor = resp.Cursor
 	state.LastSyncAt = now.Format(time.RFC3339)
 	state.LastError = ""
@@ -274,6 +280,23 @@ func syncWithDeps(cfgDir string, dryRun bool, now time.Time, post postSyncFunc, 
 	state.Entries = mergedEntries
 	state.JournalEntries = mergedJournal
 	return saveState(cfgDir, state)
+}
+
+// removedHabits returns the habits of the last sync whose column is gone, as
+// inactive. A table without any habit column looks damaged and removes nothing.
+func removedHabits(last []syncmodel.Habit, cols []vault.HabitColumn, nowMs int64) []syncmodel.Habit {
+	if len(cols) == 0 {
+		return nil
+	}
+	var gone []syncmodel.Habit
+	for _, h := range last {
+		if !slices.ContainsFunc(cols, func(c vault.HabitColumn) bool { return c.ID == h.ID }) {
+			h.Active = false
+			h.UpdatedAt = nowMs
+			gone = append(gone, h)
+		}
+	}
+	return gone
 }
 
 func runAdd(cfgDir, title, due, at string) error {
