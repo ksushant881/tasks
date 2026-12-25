@@ -134,4 +134,20 @@ void main() {
     );
     expect(snapAt(DateTime(2026, 12, 24, 6, 45)).showWakeButton, isFalse);
   });
+
+  test('timeline: now, midnights and wake windows still ahead', () {
+    final times = widgetTimelineTimes(
+      now: DateTime(2026, 12, 31, 6),
+      goalFor: (day) => day.year == 2027 ? '06:55' : '07:00',
+      graceMinutes: 15,
+      days: 2,
+    );
+    expect(times, [
+      DateTime(2026, 12, 31, 6),
+      DateTime(2026, 12, 31, 7, 15),
+      DateTime(2027),
+      DateTime(2027, 1, 1, 4, 55),
+      DateTime(2027, 1, 1, 7, 10),
+    ]);
+  });
 }

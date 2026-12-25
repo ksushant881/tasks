@@ -42,6 +42,9 @@ final backgroundSyncProvider = Provider<BackgroundSyncScheduler>((ref) {
   return BackgroundSyncScheduler();
 });
 
+/// The last widget button that opened the app, as its link.
+final widgetLinkProvider = StateProvider<Uri?>((ref) => null);
+
 final liveRemindersProvider = StreamProvider<List<Reminder>>((ref) {
   return ref.watch(databaseProvider).watchLiveReminders();
 });

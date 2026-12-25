@@ -1,6 +1,7 @@
 import 'package:workmanager/workmanager.dart';
 
 import '../../core/clock.dart';
+import '../../core/platform.dart';
 import '../db/app_database.dart';
 import '../settings/app_settings.dart';
 import 'sync_client.dart';
@@ -33,8 +34,12 @@ void callbackDispatcher() {
 class BackgroundSyncScheduler {
   Future<void> initialize() async {
     await Workmanager().initialize(callbackDispatcher);
+    final periodicId = isIOS
+        ? await iosNative.invokeMethod<String>('periodicSyncTask') ??
+              periodicSyncTask
+        : periodicSyncTask;
     await Workmanager().registerPeriodicTask(
-      periodicSyncTask,
+      periodicId,
       periodicSyncTask,
       frequency: const Duration(minutes: 15),
       existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,

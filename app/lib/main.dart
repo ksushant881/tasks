@@ -81,6 +81,13 @@ Future<void> main() async {
   runApp(const ProviderScope(child: TasksApp()));
 }
 
+/// Entrypoint of the engine that handles one tap on the iPhone widget.
+@pragma('vm:entry-point')
+Future<void> widgetActionMain(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await runIosWidgetAction(Uri.parse(args.first));
+}
+
 /// Transparent overlay entrypoint launched by the widget's `+` button.
 @pragma('vm:entry-point')
 Future<void> quickAddMain() async {
@@ -135,12 +142,23 @@ class TasksApp extends ConsumerStatefulWidget {
   ConsumerState<TasksApp> createState() => _TasksAppState();
 }
 
-class _TasksAppState extends ConsumerState<TasksApp> {
+class _TasksAppState extends ConsumerState<TasksApp>
+    with WidgetsBindingObserver {
   late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // A cold start from the Android widget has the link as the first route.
+    final launchLink = Uri.tryParse(
+      WidgetsBinding.instance.platformDispatcher.defaultRouteName,
+    );
+    if (launchLink != null) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _openLink(launchLink),
+      );
+    }
     unawaited(ref.read(repositoryProvider).fillDefaultTicks());
     // Pick up habit ticks and completions made from the home-screen widget
     // while the app was in the background.
@@ -152,8 +170,19 @@ class _TasksAppState extends ConsumerState<TasksApp> {
     );
   }
 
+  bool _openLink(Uri uri) {
+    if (uri.scheme != 'tasks') return false;
+    ref.read(widgetLinkProvider.notifier).state = uri;
+    return true;
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation info) async =>
+      _openLink(info.uri);
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     super.dispose();
   }
@@ -164,7 +193,9 @@ class _TasksAppState extends ConsumerState<TasksApp> {
       title: 'Tasks',
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
-      home: const HomeShell(),
+      // Not `home`: a widget link as the first route must also open the shell.
+      onGenerateRoute: (_) =>
+          MaterialPageRoute<void>(builder: (_) => const HomeShell()),
     );
   }
 }

@@ -1,0 +1,104 @@
+import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:tasks/data/db/app_database.dart';
+import 'package:tasks/domain/sync/models.dart';
+import 'package:tasks/main.dart';
+import 'package:tasks/ui/home_shell.dart';
+import 'package:tasks/ui/providers.dart';
+import 'package:tasks/ui/screens/quick_add_sheet.dart';
+import 'package:tasks/ui/widgets/weight_dialog.dart';
+
+const _record = MethodChannel('com.llfbandit.record/messages');
+
+Future<void> _pumpApp(WidgetTester tester) async {
+  final db = AppDatabase(NativeDatabase.memory());
+  addTearDown(db.close);
+  const weight = Habit(
+    id: 'weight-kg',
+    name: 'Weight (kg)',
+    kind: 'number',
+    position: 0,
+    updatedAt: 1,
+  );
+  await db.applySyncResult(const SyncResponse(cursor: 1, habits: [weight]));
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        activeHabitsProvider.overrideWith((_) => Stream.value([weight])),
+        liveRemindersProvider.overrideWith((_) => Stream.value([])),
+        habitEntriesProvider.overrideWith((_) => Stream.value([])),
+        liveJournalEntriesProvider.overrideWith((_) => Stream.value([])),
+      ],
+      child: const TasksApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openLink(WidgetTester tester, String link) async {
+  await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+    'flutter/navigation',
+    const JSONMethodCodec().encodeMethodCall(
+      MethodCall('pushRouteInformation', {'location': link}),
+    ),
+    (_) {},
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  late List<String> recorderCalls;
+  setUp(() {
+    recorderCalls = [];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_record, (call) async {
+          recorderCalls.add(call.method);
+          return call.method == 'hasPermission' ? false : null;
+        });
+  });
+
+  testWidgets('+ opens quick add, once', (tester) async {
+    await _pumpApp(tester);
+    await _openLink(tester, 'tasks://add');
+    await _openLink(tester, 'tasks://add');
+    expect(find.byType(QuickAddSheet), findsOneWidget);
+  });
+
+  testWidgets('the same button works again after closing', (tester) async {
+    await _pumpApp(tester);
+    await _openLink(tester, 'tasks://add');
+    Navigator.of(tester.element(find.byType(QuickAddSheet))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(QuickAddSheet), findsNothing);
+    await _openLink(tester, 'tasks://add');
+    expect(find.byType(QuickAddSheet), findsOneWidget);
+  });
+
+  testWidgets('weight opens the weight dialog', (tester) async {
+    await _pumpApp(tester);
+    await _openLink(tester, 'tasks://weight?id=weight-kg');
+    expect(find.byType(WeightDialog), findsOneWidget);
+  });
+
+  testWidgets('mic opens the journal and starts recording', (tester) async {
+    await _pumpApp(tester);
+    await _openLink(tester, 'tasks://journal/record');
+    expect(find.text('Voice or text journal'), findsOneWidget);
+    expect(recorderCalls, contains('hasPermission'));
+  });
+
+  testWidgets('cold start with a link opens the shell and the sheet', (
+    tester,
+  ) async {
+    tester.platformDispatcher.defaultRouteNameTestValue =
+        'tasks://journal/record';
+    addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+    await _pumpApp(tester);
+    expect(find.byType(HomeShell), findsOneWidget);
+    expect(find.text('Voice or text journal'), findsOneWidget);
+  });
+}

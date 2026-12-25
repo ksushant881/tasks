@@ -3,13 +3,13 @@
 ## Components
 
 ```
-Android app (Flutter + Glance widget) --HTTPS--> Cloudflare --> Traefik --> tasksd (Go, SQLite)
+Phone app (Flutter + widget) --HTTPS--> Cloudflare --> Traefik --> tasksd (Go, SQLite)
                                                                                  ^
 Laptop sync tool (tasks-vault, Go CLI) ---------------HTTPS----------------------+
 ```
 
 - **`tasksd`**: Stateless HTTP server backed by a single SQLite database (`WAL` mode, `PRAGMA user_version` embedded migrations) on a persistent volume.
-- **Phone app**: Offline-first Flutter app using local SQLite (`drift`), Jetpack Glance home-screen widget, voice/text journaling, analytics, and local `AlarmManager` notifications.
+- **Phone app**: Offline-first Flutter app using local SQLite (`drift`), home-screen widget (Jetpack Glance on Android, WidgetKit on iPhone), voice/text journaling, analytics, and local `AlarmManager` notifications.
 - **`tasks-vault`**: Laptop CLI scheduled every 15 minutes that merges habit entries with `Health/Daily Habits.md`, mirrors open reminders to `Planning/Reminders.md`, transcribes pending journal audio with Vibe, and updates owned blocks in `Journal/`.
 
 ## Data flow & sync protocol

@@ -5,6 +5,7 @@ import 'package:home_widget/home_widget.dart';
 import '../../core/clock.dart';
 import '../../core/platform.dart';
 import '../../domain/dateparse/date_parser.dart';
+import '../../domain/habits/default_ticks.dart';
 import '../../domain/reminders/reminder_groups.dart';
 import '../../domain/wake/wake_rules.dart';
 import '../../domain/widget/widget_snapshot.dart';
@@ -12,8 +13,12 @@ import '../db/app_database.dart';
 import '../repositories/tasks_repository.dart';
 import '../settings/app_settings.dart';
 import '../sync/background_sync.dart';
+import '../sync/sync_client.dart';
+import '../sync/sync_service.dart';
 
 const String widgetSnapshotKey = 'tasks_snapshot';
+const String widgetTimelineKey = 'tasks_timeline';
+const String iosWidgetKind = 'TasksWidget';
 const String qualifiedAndroidWidgetName =
     'dev.selfhostit.tasks.widget.TasksWidgetReceiver';
 
@@ -139,10 +144,34 @@ Future<void> widgetBackgroundCallback(Uri? uri) async {
   }
 }
 
-/// Bridges Drift state to Android Jetpack Glance via `home_widget`.
+/// Runs one tap on the iPhone widget, in the engine `WidgetActionRunner.swift`
+/// starts for it. The widget redraws after `widgetActionApplied`, so a slow
+/// network does not hold the tick back; the engine ends after
+/// `widgetActionFinished`.
+Future<void> runIosWidgetAction(Uri uri) async {
+  final db = AppDatabase(openAppDatabase());
+  try {
+    final now = systemNow();
+    if (!await handleWidgetUri(uri, db: db, now: () => now)) return;
+    final settings = AppSettingsStore(db);
+    await WidgetBridge.pushSnapshot(db: db, settings: settings, now: () => now);
+    await iosNative.invokeMethod<void>('widgetActionApplied');
+    await SyncService(
+      db: db,
+      settings: settings,
+      client: SyncClient(),
+      now: systemNow,
+    ).syncNow();
+  } finally {
+    await db.close();
+    await iosNative.invokeMethod<void>('widgetActionFinished');
+  }
+}
+
+/// Bridges Drift state to the home-screen widget via `home_widget`.
 class WidgetBridge {
   static Future<void> initialize() async {
-    if (isIOS) return;
+    if (isIOS) return; // Taps go through [runIosWidgetAction].
     await HomeWidget.registerInteractivityCallback(widgetBackgroundCallback);
   }
 
@@ -151,29 +180,54 @@ class WidgetBridge {
     required AppSettingsStore settings,
     required DateTime Function() now,
   }) async {
-    if (isIOS) return;
     await TasksRepository(db: db, now: now).fillDefaultTicks();
     final cfg = await settings.load();
     final reminders = await db.getAllReminders();
     final habits = await db.getAllHabits();
     final entries = await db.getAllHabitEntries();
 
-    final snapshot = buildWidgetSnapshot(
-      now: now(),
+    WidgetSnapshot snapshotAt(DateTime at) => buildWidgetSnapshot(
+      now: at,
       configured: cfg.serverUrl.isNotEmpty && cfg.hasToken,
       reminders: reminders,
       habits: habits,
-      entries: entries,
+      entries: [
+        ...entries,
+        ...defaultTicksForToday(habits: habits, entries: entries, now: at),
+      ],
       lastSyncAtMs: cfg.lastSyncAt,
       wakeEnabled: cfg.wakeEnabled,
       wakeHabitId: cfg.wakeHabitId,
-      wakeGoalTime: cfg.wake.goalFor(now()),
+      wakeGoalTime: cfg.wake.goalFor(at),
       wakeGraceMinutes: cfg.wakeGraceMinutes,
     );
 
+    if (isIOS) {
+      await HomeWidget.setAppGroupId(
+        (await iosNative.invokeMethod<String>('appGroup'))!,
+      );
+      final times = widgetTimelineTimes(
+        now: now(),
+        goalFor: cfg.wake.goalFor,
+        graceMinutes: cfg.wakeGraceMinutes,
+      );
+      await HomeWidget.saveWidgetData<String>(
+        widgetTimelineKey,
+        jsonEncode([
+          for (final at in times)
+            {
+              'at': at.millisecondsSinceEpoch,
+              'snapshot': snapshotAt(at).toJson(),
+            },
+        ]),
+      );
+      await HomeWidget.updateWidget(iOSName: iosWidgetKind);
+      return;
+    }
+
     await HomeWidget.saveWidgetData<String>(
       widgetSnapshotKey,
-      jsonEncode(snapshot.toJson()),
+      jsonEncode(snapshotAt(now()).toJson()),
     );
     await HomeWidget.updateWidget(
       qualifiedAndroidName: qualifiedAndroidWidgetName,

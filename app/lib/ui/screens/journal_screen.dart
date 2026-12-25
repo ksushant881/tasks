@@ -16,6 +16,17 @@ import '../providers.dart';
 import '../widgets/snackbar_helper.dart';
 import 'good_things_year_screen.dart';
 
+/// Opens the voice/text entry sheet; [autoStart] starts recording at once.
+Future<void> openRecordSheet(
+  BuildContext context, {
+  required String kind,
+  bool autoStart = false,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  builder: (_) => _RecordOrTypeSheet(kind: kind, autoStart: autoStart),
+);
+
 /// Journal tab showing daily voice/text entries and "+ good thing" quick capture.
 class JournalScreen extends ConsumerStatefulWidget {
   const JournalScreen({super.key});
@@ -58,14 +69,6 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
     );
   }
 
-  void _openRecordSheet(String kind) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => _RecordOrTypeSheet(kind: kind),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final now = ref.watch(clockProvider)();
@@ -89,12 +92,12 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
               runSpacing: 8,
               children: [
                 FilledButton.icon(
-                  onPressed: () => _openRecordSheet('journal'),
+                  onPressed: () => openRecordSheet(context, kind: 'journal'),
                   icon: const Icon(Icons.mic),
                   label: const Text('Voice / Text'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () => _openRecordSheet('good_thing'),
+                  onPressed: () => openRecordSheet(context, kind: 'good_thing'),
                   icon: const Icon(Icons.favorite_outline),
                   label: const Text('+ Good thing'),
                 ),
@@ -254,9 +257,10 @@ class _JournalEntryCard extends StatelessWidget {
 }
 
 class _RecordOrTypeSheet extends ConsumerStatefulWidget {
-  const _RecordOrTypeSheet({required this.kind});
+  const _RecordOrTypeSheet({required this.kind, required this.autoStart});
 
   final String kind;
+  final bool autoStart;
 
   @override
   ConsumerState<_RecordOrTypeSheet> createState() => _RecordOrTypeSheetState();
@@ -275,6 +279,12 @@ class _RecordOrTypeSheetState extends ConsumerState<_RecordOrTypeSheet> {
   // 10 min at 32 kbps is about 2.4 MB, which uploads within the 60 s
   // proxy read timeout even on a slow (50 KB/s) mobile connection.
   int get _maxSeconds => widget.kind == 'good_thing' ? 60 : 600;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoStart) unawaited(_toggleRecord());
+  }
 
   @override
   void dispose() {

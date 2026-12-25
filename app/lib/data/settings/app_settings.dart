@@ -101,6 +101,10 @@ class AppSettingsStore {
           secureStorage ??
           const FlutterSecureStorage(
             aOptions: AndroidOptions(encryptedSharedPreferences: true),
+            // Background sync also runs while the phone is locked.
+            iOptions: IOSOptions(
+              accessibility: KeychainAccessibility.first_unlock,
+            ),
           );
 
   static const _tokenKey = 'tasks_bearer_token';

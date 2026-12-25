@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/reminders/reminder_groups.dart';
+import 'clock_provider.dart';
 import 'providers.dart';
 import 'screens/habits_screen.dart';
 import 'screens/journal_screen.dart';
@@ -9,6 +13,7 @@ import 'screens/quick_add_sheet.dart';
 import 'screens/settings_screen.dart';
 import 'screens/stats_screen.dart';
 import 'screens/today_screen.dart';
+import 'widgets/habit_widgets.dart';
 
 /// Main navigation shell for Tasks (Today, Upcoming, Journal, Habits, Stats).
 class HomeShell extends ConsumerStatefulWidget {
@@ -22,6 +27,7 @@ class HomeShell extends ConsumerStatefulWidget {
 
 class _HomeShellState extends ConsumerState<HomeShell> {
   late int _index;
+  bool _linkOpen = false;
 
   @override
   void initState() {
@@ -29,16 +35,60 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     _index = widget.initialIndex;
   }
 
-  void _openQuickAdd() {
-    showModalBottomSheet<bool>(
+  Future<void> _openQuickAdd() => showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => const QuickAddSheet(),
+  );
+
+  /// Opens what a widget button asked for. A second tap while that sheet is
+  /// still open is ignored, so it can't start a second recording.
+  Future<void> _openWidgetLink(Uri link) async {
+    if (_linkOpen) return;
+    _linkOpen = true;
+    try {
+      switch (link.host) {
+        case 'add':
+          await _openQuickAdd();
+        case 'journal':
+          setState(() => _index = 2);
+          await openRecordSheet(context, kind: 'journal', autoStart: true);
+        case 'weight':
+          await _openWeight(link.queryParameters['id'] ?? '');
+      }
+    } finally {
+      _linkOpen = false;
+    }
+  }
+
+  Future<void> _openWeight(String habitId) async {
+    final db = ref.read(databaseProvider);
+    final today = formatIsoDate(ref.read(clockProvider)());
+    final habit = (await db.getAllHabits())
+        .where((h) => h.id == habitId && h.active && h.kind == 'number')
+        .firstOrNull;
+    final entries = await db.getAllHabitEntries();
+    if (habit == null || !mounted) return;
+    await toggleOrLogHabit(
       context: context,
-      isScrollControlled: true,
-      builder: (_) => const QuickAddSheet(),
+      ref: ref,
+      habit: habit,
+      date: today,
+      value:
+          entries
+              .where((e) => e.habitId == habitId && e.date == today)
+              .firstOrNull
+              ?.value ??
+          '',
+      allEntries: entries,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(widgetLinkProvider, (_, link) {
+      if (link != null) unawaited(_openWidgetLink(link));
+    });
     const titles = ['Today', 'Upcoming', 'Journal', 'Habits', 'Stats'];
     const screens = [
       TodayScreen(),

@@ -1,0 +1,394 @@
+[
+  {
+    "at": 1797582600000,
+    "snapshot": {
+      "configured": true,
+      "date_label": "Friday, 18 Dec",
+      "habits_done": 2,
+      "habits_total": 3,
+      "all_habits_done": false,
+      "left_count": 1,
+      "overdue_count": 0,
+      "summary_label": "1 left",
+      "stale_label": null,
+      "show_wake_button": false,
+      "wake_habit_id": "wake-up",
+      "habits": [
+        {
+          "id": "wake-up",
+          "name": "Wake up",
+          "short": "WU",
+          "caption": "Wake up",
+          "kind": "check",
+          "done": true,
+          "skipped": false,
+          "display_value": "WU"
+        },
+        {
+          "id": "no-sugar",
+          "name": "No sugar",
+          "short": "NS",
+          "caption": "No",
+          "kind": "check",
+          "done": true,
+          "skipped": false,
+          "display_value": "NS"
+        },
+        {
+          "id": "weight-kg",
+          "name": "Weight (kg)",
+          "short": "W",
+          "caption": "Weight",
+          "kind": "number",
+          "done": false,
+          "skipped": false,
+          "display_value": "kg"
+        }
+      ],
+      "reminders": [
+        {
+          "id": "r1",
+          "title": "Call bank",
+          "badge": "17:00",
+          "overdue": false
+        }
+      ]
+    }
+  },
+  {
+    "at": 1797618600000,
+    "snapshot": {
+      "configured": true,
+      "date_label": "Saturday, 19 Dec",
+      "habits_done": 1,
+      "habits_total": 3,
+      "all_habits_done": false,
+      "left_count": 1,
+      "overdue_count": 1,
+      "summary_label": "1 left · 1 overdue",
+      "stale_label": null,
+      "show_wake_button": false,
+      "wake_habit_id": "wake-up",
+      "habits": [
+        {
+          "id": "wake-up",
+          "name": "Wake up",
+          "short": "WU",
+          "caption": "Wake up",
+          "kind": "check",
+          "done": false,
+          "skipped": false,
+          "display_value": "WU"
+        },
+        {
+          "id": "no-sugar",
+          "name": "No sugar",
+          "short": "NS",
+          "caption": "No",
+          "kind": "check",
+          "done": true,
+          "skipped": false,
+          "display_value": "NS"
+        },
+        {
+          "id": "weight-kg",
+          "name": "Weight (kg)",
+          "short": "W",
+          "caption": "Weight",
+          "kind": "number",
+          "done": false,
+          "skipped": false,
+          "display_value": "kg"
+        }
+      ],
+      "reminders": [
+        {
+          "id": "r1",
+          "title": "Call bank",
+          "badge": "Overdue",
+          "overdue": true
+        }
+      ]
+    }
+  },
+  {
+    "at": 1797636600000,
+    "snapshot": {
+      "configured": true,
+      "date_label": "Saturday, 19 Dec",
+      "habits_done": 1,
+      "habits_total": 3,
+      "all_habits_done": false,
+      "left_count": 1,
+      "overdue_count": 1,
+      "summary_label": "1 left · 1 overdue",
+      "stale_label": null,
+      "show_wake_button": true,
+      "wake_habit_id": "wake-up",
+      "habits": [
+        {
+          "id": "wake-up",
+          "name": "Wake up",
+          "short": "WU",
+          "caption": "Wake up",
+          "kind": "check",
+          "done": false,
+          "skipped": false,
+          "display_value": "WU"
+        },
+        {
+          "id": "no-sugar",
+          "name": "No sugar",
+          "short": "NS",
+          "caption": "No",
+          "kind": "check",
+          "done": true,
+          "skipped": false,
+          "display_value": "NS"
+        },
+        {
+          "id": "weight-kg",
+          "name": "Weight (kg)",
+          "short": "W",
+          "caption": "Weight",
+          "kind": "number",
+          "done": false,
+          "skipped": false,
+          "display_value": "kg"
+        }
+      ],
+      "reminders": [
+        {
+          "id": "r1",
+          "title": "Call bank",
+          "badge": "Overdue",
+          "overdue": true
+        }
+      ]
+    }
+  },
+  {
+    "at": 1797644700000,
+    "snapshot": {
+      "configured": true,
+      "date_label": "Saturday, 19 Dec",
+      "habits_done": 1,
+      "habits_total": 3,
+      "all_habits_done": false,
+      "left_count": 1,
+      "overdue_count": 1,
+      "summary_label": "1 left · 1 overdue",
+      "stale_label": null,
+      "show_wake_button": false,
+      "wake_habit_id": "wake-up",
+      "habits": [
+        {
+          "id": "wake-up",
+          "name": "Wake up",
+          "short": "WU",
+          "caption": "Wake up",
+          "kind": "check",
+          "done": false,
+          "skipped": false,
+          "display_value": "WU"
+        },
+        {
+          "id": "no-sugar",
+          "name": "No sugar",
+          "short": "NS",
+          "caption": "No",
+          "kind": "check",
+          "done": true,
+          "skipped": false,
+          "display_value": "NS"
+        },
+        {
+          "id": "weight-kg",
+          "name": "Weight (kg)",
+          "short": "W",
+          "caption": "Weight",
+          "kind": "number",
+          "done": false,
+          "skipped": false,
+          "display_value": "kg"
+        }
+      ],
+      "reminders": [
+        {
+          "id": "r1",
+          "title": "Call bank",
+          "badge": "Overdue",
+          "overdue": true
+        }
+      ]
+    }
+  },
+  {
+    "at": 1797705000000,
+    "snapshot": {
+      "configured": true,
+      "date_label": "Sunday, 20 Dec",
+      "habits_done": 1,
+      "habits_total": 3,
+      "all_habits_done": false,
+      "left_count": 1,
+      "overdue_count": 1,
+      "summary_label": "1 left · 1 overdue",
+      "stale_label": null,
+      "show_wake_button": false,
+      "wake_habit_id": "wake-up",
+      "habits": [
+        {
+          "id": "wake-up",
+          "name": "Wake up",
+          "short": "WU",
+          "caption": "Wake up",
+          "kind": "check",
+          "done": false,
+          "skipped": false,
+          "display_value": "WU"
+        },
+        {
+          "id": "no-sugar",
+          "name": "No sugar",
+          "short": "NS",
+          "caption": "No",
+          "kind": "check",
+          "done": true,
+          "skipped": false,
+          "display_value": "NS"
+        },
+        {
+          "id": "weight-kg",
+          "name": "Weight (kg)",
+          "short": "W",
+          "caption": "Weight",
+          "kind": "number",
+          "done": false,
+          "skipped": false,
+          "display_value": "kg"
+        }
+      ],
+      "reminders": [
+        {
+          "id": "r1",
+          "title": "Call bank",
+          "badge": "Overdue",
+          "overdue": true
+        }
+      ]
+    }
+  },
+  {
+    "at": 1797723000000,
+    "snapshot": {
+      "configured": true,
+      "date_label": "Sunday, 20 Dec",
+      "habits_done": 1,
+      "habits_total": 3,
+      "all_habits_done": false,
+      "left_count": 1,
+      "overdue_count": 1,
+      "summary_label": "1 left · 1 overdue",
+      "stale_label": null,
+      "show_wake_button": true,
+      "wake_habit_id": "wake-up",
+      "habits": [
+        {
+          "id": "wake-up",
+          "name": "Wake up",
+          "short": "WU",
+          "caption": "Wake up",
+          "kind": "check",
+          "done": false,
+          "skipped": false,
+          "display_value": "WU"
+        },
+        {
+          "id": "no-sugar",
+          "name": "No sugar",
+          "short": "NS",
+          "caption": "No",
+          "kind": "check",
+          "done": true,
+          "skipped": false,
+          "display_value": "NS"
+        },
+        {
+          "id": "weight-kg",
+          "name": "Weight (kg)",
+          "short": "W",
+          "caption": "Weight",
+          "kind": "number",
+          "done": false,
+          "skipped": false,
+          "display_value": "kg"
+        }
+      ],
+      "reminders": [
+        {
+          "id": "r1",
+          "title": "Call bank",
+          "badge": "Overdue",
+          "overdue": true
+        }
+      ]
+    }
+  },
+  {
+    "at": 1797731100000,
+    "snapshot": {
+      "configured": true,
+      "date_label": "Sunday, 20 Dec",
+      "habits_done": 1,
+      "habits_total": 3,
+      "all_habits_done": false,
+      "left_count": 1,
+      "overdue_count": 1,
+      "summary_label": "1 left · 1 overdue",
+      "stale_label": null,
+      "show_wake_button": false,
+      "wake_habit_id": "wake-up",
+      "habits": [
+        {
+          "id": "wake-up",
+          "name": "Wake up",
+          "short": "WU",
+          "caption": "Wake up",
+          "kind": "check",
+          "done": false,
+          "skipped": false,
+          "display_value": "WU"
+        },
+        {
+          "id": "no-sugar",
+          "name": "No sugar",
+          "short": "NS",
+          "caption": "No",
+          "kind": "check",
+          "done": true,
+          "skipped": false,
+          "display_value": "NS"
+        },
+        {
+          "id": "weight-kg",
+          "name": "Weight (kg)",
+          "short": "W",
+          "caption": "Weight",
+          "kind": "number",
+          "done": false,
+          "skipped": false,
+          "display_value": "kg"
+        }
+      ],
+      "reminders": [
+        {
+          "id": "r1",
+          "title": "Call bank",
+          "badge": "Overdue",
+          "overdue": true
+        }
+      ]
+    }
+  }
+]

@@ -137,8 +137,22 @@ computeBedtime({required String goalTime, required int sleepMinutes}) {
   );
 }
 
-/// True when the widget should show the morning "I'm up" button:
-/// from 2 h before [goalTime] until `goal + grace`, while [wakeDone] is false.
+/// When the widget shows the morning "I'm up" button on [day]:
+/// from 2 h before [goalTime] until `goal + grace`.
+(DateTime, DateTime) widgetWakeWindow({
+  required DateTime day,
+  required String goalTime,
+  required int graceMinutes,
+}) {
+  final (h, m) = parseHmOrDefault(goalTime);
+  final goal = DateTime(day.year, day.month, day.day, h, m);
+  return (
+    goal.subtract(const Duration(hours: 2)),
+    goal.add(Duration(minutes: graceMinutes)),
+  );
+}
+
+/// True inside [widgetWakeWindow] while [wakeDone] is false.
 bool isWidgetWakeWindow({
   required DateTime now,
   required String goalTime,
@@ -146,10 +160,11 @@ bool isWidgetWakeWindow({
   required bool wakeDone,
 }) {
   if (wakeDone) return false;
-  final (h, m) = parseHmOrDefault(goalTime);
-  final goalDt = DateTime(now.year, now.month, now.day, h, m);
-  final start = goalDt.subtract(const Duration(hours: 2));
-  final end = goalDt.add(Duration(minutes: graceMinutes));
+  final (start, end) = widgetWakeWindow(
+    day: now,
+    goalTime: goalTime,
+    graceMinutes: graceMinutes,
+  );
   return !now.isBefore(start) && now.isBefore(end);
 }
 

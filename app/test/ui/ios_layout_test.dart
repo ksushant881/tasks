@@ -1,10 +1,8 @@
-import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:tasks/data/db/app_database.dart';
 import 'package:tasks/data/settings/app_settings.dart';
 import 'package:tasks/data/widget/widget_bridge.dart';
 import 'package:tasks/domain/sync/models.dart';
@@ -169,36 +167,30 @@ void main() {
     },
   );
 
-  testWidgets('WidgetBridge is a no-op on iOS and never calls HomeWidget', (
-    tester,
-  ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+  testWidgets(
+    'iOS registers no tap callback and never asks to pin the widget',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
-    var channelCalls = 0;
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(const MethodChannel('home_widget'), (
-          call,
-        ) async {
-          channelCalls++;
-          return null;
-        });
-    addTearDown(() {
+      var channelCalls = 0;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(const MethodChannel('home_widget'), null);
-    });
+          .setMockMethodCallHandler(const MethodChannel('home_widget'), (
+            call,
+          ) async {
+            channelCalls++;
+            return null;
+          });
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(const MethodChannel('home_widget'), null);
+      });
 
-    final db = AppDatabase(NativeDatabase.memory());
-    addTearDown(db.close);
-    await WidgetBridge.initialize();
-    await WidgetBridge.pushSnapshot(
-      db: db,
-      settings: AppSettingsStore(db),
-      now: () => fixedTestNow,
-    );
-    await WidgetBridge.requestPinWidget();
-    expect(channelCalls, equals(0));
-  });
+      await WidgetBridge.initialize();
+      await WidgetBridge.requestPinWidget();
+      expect(channelCalls, equals(0));
+    },
+  );
 
   testWidgets('iPhone 402x874 goldens for Today, Habits, Journal, QuickAdd', (
     tester,

@@ -35,8 +35,25 @@ jobs:
       - name: Run domain tests
         run: dart test test/domain
 
+      - name: Decode a widget snapshot written by the app in Swift
+        run: |
+          swiftc ios/TasksWidget/Snapshot.swift ios/SnapshotCheck/main.swift -o /tmp/snapshot_check
+          /tmp/snapshot_check test/fixtures/widget_timeline.json
+
       - name: Build unsigned iOS app
-        run: flutter build ios --release --no-codesign
+        run: |
+          flutter build ios --release --no-codesign
+          xcodebuild -list -project ios/Runner.xcodeproj
+
+      # SideStore reads the App Group from the signature, so an app without
+      # any signature would lose the widget's data.
+      - name: Add entitlements with an ad-hoc signature
+        run: |
+          app=build/ios/iphoneos/Runner.app
+          codesign --force --sign - --entitlements ios/TasksWidget/TasksWidget.entitlements "$app/PlugIns/TasksWidget.appex"
+          codesign --force --sign - --entitlements ios/Runner/Runner.entitlements "$app"
+          codesign -d --entitlements - "$app"
+          codesign -d --entitlements - "$app/PlugIns/TasksWidget.appex" | grep group.dev.selfhostit.tasks
 
       - name: Package unsigned IPA
         run: |

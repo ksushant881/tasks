@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- iPhone widget (`app/ios/TasksWidget`): small, medium and large on the home screen, circle and rectangle on the lock screen, with habit and reminder ticks, `I'm up`, quick add, voice journal and weight buttons.
 - Habits named "No ..." (things to avoid) are ticked by default each day; untick one on a day you slipped.
 - `Move goal gradually` in Settings > Wake-up: the wake goal moves in 5-minute steps to a target time between two dates, and bedtime, check-in, tick deadline and widget button follow it.
 - `tasks-vault` sends a habit as inactive when its column is removed or renamed in `Daily Habits.md`.
@@ -22,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Upcoming`, `Someday` and `Done` show reminders in cards under readable date headings.
 
 ### Fixed
+- The microphone button of the home-screen widget starts a recording instead of only opening the app.
+- iPhone background sync when the app is closed or the phone is locked, and after SideStore changed the bundle id.
 - A sync no longer removes notifications that are still on screen; only those of finished reminders and a done wake-up go away.
 - `Year in review` counts an unticked 31 December of a past year as missed.
 - Weekly reminder chart in `Stats` has whole numbers on its axis.

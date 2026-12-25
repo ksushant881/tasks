@@ -59,7 +59,7 @@ class WidgetReminderItem {
   };
 }
 
-/// Full widget snapshot read by the Android Glance widget.
+/// Full widget snapshot read by the Android and iPhone widgets.
 class WidgetSnapshot {
   const WidgetSnapshot({
     required this.configured,
@@ -135,6 +135,29 @@ const _monthShort = [
   'Nov',
   'Dec',
 ];
+
+/// Moments the iPhone widget has to change without the app running: now, the
+/// next midnights, and the start and end of each "I'm up" window.
+///
+/// shortcut: covers [days] days, raise it if the app stays closed for longer.
+List<DateTime> widgetTimelineTimes({
+  required DateTime now,
+  required String Function(DateTime day) goalFor,
+  required int graceMinutes,
+  int days = 3,
+}) {
+  final times = <DateTime>{now};
+  for (var i = 0; i < days; i++) {
+    final day = DateTime(now.year, now.month, now.day + i);
+    final (start, end) = widgetWakeWindow(
+      day: day,
+      goalTime: goalFor(day),
+      graceMinutes: graceMinutes,
+    );
+    times.addAll([day, start, end].where((t) => t.isAfter(now)));
+  }
+  return times.toList()..sort();
+}
 
 /// Builds a [WidgetSnapshot] from local reminders, habits, and sync state.
 WidgetSnapshot buildWidgetSnapshot({
