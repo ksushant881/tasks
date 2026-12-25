@@ -1,5 +1,6 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../../domain/wake/wake_rules.dart';
 import '../db/app_database.dart';
 
 /// Snapshot of user-configurable app settings.
@@ -19,6 +20,7 @@ class SettingsState {
     this.wakeEnabled = false,
     this.wakeHabitId,
     this.wakeGoalTime = '06:30',
+    this.wakeRamp,
     this.wakeGraceMinutes = 15,
     this.wakeSleepMinutes = 480,
   });
@@ -37,8 +39,18 @@ class SettingsState {
   final bool wakeEnabled;
   final String? wakeHabitId;
   final String wakeGoalTime;
+  final WakeRamp? wakeRamp;
   final int wakeGraceMinutes;
   final int wakeSleepMinutes;
+
+  WakeSettings get wake => WakeSettings(
+    enabled: wakeEnabled,
+    habitId: wakeHabitId,
+    goalTime: wakeGoalTime,
+    ramp: wakeRamp,
+    graceMinutes: wakeGraceMinutes,
+    sleepMinutes: wakeSleepMinutes,
+  );
 }
 
 /// Wake-up goal preferences stored in Drift (no Keystore access needed).
@@ -47,15 +59,39 @@ class WakeSettings {
     this.enabled = false,
     this.habitId,
     this.goalTime = '06:30',
+    this.ramp,
     this.graceMinutes = 15,
     this.sleepMinutes = 480,
   });
 
   final bool enabled;
   final String? habitId;
+
+  /// The goal, or the first goal when [ramp] moves it.
   final String goalTime;
+  final WakeRamp? ramp;
   final int graceMinutes;
   final int sleepMinutes;
+
+  String goalFor(DateTime day) =>
+      wakeGoalForDay(startTime: goalTime, day: day, ramp: ramp);
+
+  /// Nullable fields are passed as functions, so they can be set to null.
+  WakeSettings copyWith({
+    bool? enabled,
+    String? Function()? habitId,
+    String? goalTime,
+    WakeRamp? Function()? ramp,
+    int? graceMinutes,
+    int? sleepMinutes,
+  }) => WakeSettings(
+    enabled: enabled ?? this.enabled,
+    habitId: habitId == null ? this.habitId : habitId(),
+    goalTime: goalTime ?? this.goalTime,
+    ramp: ramp == null ? this.ramp : ramp(),
+    graceMinutes: graceMinutes ?? this.graceMinutes,
+    sleepMinutes: sleepMinutes ?? this.sleepMinutes,
+  );
 }
 
 /// Manages bearer token in Android Keystore and non-secret preferences in Drift.
@@ -77,6 +113,7 @@ class AppSettingsStore {
   static const _wakeEnabledKey = 'wake_enabled';
   static const _wakeHabitIdKey = 'wake_habit_id';
   static const _wakeGoalTimeKey = 'wake_goal_time';
+  static const _wakeRampKey = 'wake_ramp';
   static const _wakeGraceMinutesKey = 'wake_grace_minutes';
   static const _wakeSleepMinutesKey = 'wake_sleep_minutes';
 
@@ -116,18 +153,13 @@ class AppSettingsStore {
     await _db.setMeta(_morningWeightTimeKey, time);
   }
 
-  Future<void> setWakeSettings({
-    required bool enabled,
-    String? habitId,
-    required String goalTime,
-    required int graceMinutes,
-    required int sleepMinutes,
-  }) async {
-    await _db.setMeta(_wakeEnabledKey, enabled.toString());
-    await _db.setMeta(_wakeHabitIdKey, habitId ?? '');
-    await _db.setMeta(_wakeGoalTimeKey, goalTime);
-    await _db.setMeta(_wakeGraceMinutesKey, graceMinutes.toString());
-    await _db.setMeta(_wakeSleepMinutesKey, sleepMinutes.toString());
+  Future<void> setWakeSettings(WakeSettings w) async {
+    await _db.setMeta(_wakeEnabledKey, w.enabled.toString());
+    await _db.setMeta(_wakeHabitIdKey, w.habitId ?? '');
+    await _db.setMeta(_wakeGoalTimeKey, w.goalTime);
+    await _db.setMeta(_wakeRampKey, w.ramp?.encode() ?? '');
+    await _db.setMeta(_wakeGraceMinutesKey, w.graceMinutes.toString());
+    await _db.setMeta(_wakeSleepMinutesKey, w.sleepMinutes.toString());
   }
 
   Future<WakeSettings> loadWakeSettings() async {
@@ -145,6 +177,7 @@ class AppSettingsStore {
       enabled: wakeEnabled,
       habitId: wakeHabitId,
       goalTime: wakeGoalTime,
+      ramp: WakeRamp.parse(await _db.getMeta(_wakeRampKey)),
       graceMinutes: wakeGraceMinutes,
       sleepMinutes: wakeSleepMinutes,
     );
@@ -181,6 +214,7 @@ class AppSettingsStore {
       wakeEnabled: wake.enabled,
       wakeHabitId: wake.habitId,
       wakeGoalTime: wake.goalTime,
+      wakeRamp: wake.ramp,
       wakeGraceMinutes: wake.graceMinutes,
       wakeSleepMinutes: wake.sleepMinutes,
     );

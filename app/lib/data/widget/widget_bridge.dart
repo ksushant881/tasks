@@ -31,6 +31,7 @@ Future<bool> handleWidgetUri(
   if (uri == null || uri.scheme != 'tasks') return false;
   final current = now();
   final repo = TasksRepository(db: db, now: () => current);
+  await repo.fillDefaultTicks();
 
   switch (uri.host) {
     case 'complete':
@@ -66,7 +67,7 @@ Future<bool> handleWidgetUri(
           !canTickWakeHabit(
             now: current,
             day: current,
-            goalTime: wake.goalTime,
+            goalTime: wake.goalFor(current),
             graceMinutes: wake.graceMinutes,
             currentlyDone: currentlyDone,
           )) {
@@ -151,6 +152,7 @@ class WidgetBridge {
     required DateTime Function() now,
   }) async {
     if (isIOS) return;
+    await TasksRepository(db: db, now: now).fillDefaultTicks();
     final cfg = await settings.load();
     final reminders = await db.getAllReminders();
     final habits = await db.getAllHabits();
@@ -165,7 +167,7 @@ class WidgetBridge {
       lastSyncAtMs: cfg.lastSyncAt,
       wakeEnabled: cfg.wakeEnabled,
       wakeHabitId: cfg.wakeHabitId,
-      wakeGoalTime: cfg.wakeGoalTime,
+      wakeGoalTime: cfg.wake.goalFor(now()),
       wakeGraceMinutes: cfg.wakeGraceMinutes,
     );
 

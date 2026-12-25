@@ -1,6 +1,9 @@
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tasks/data/db/app_database.dart';
 import 'package:tasks/data/settings/app_settings.dart';
 import 'package:tasks/domain/sync/models.dart';
 import 'package:tasks/ui/clock_provider.dart';
@@ -129,5 +132,73 @@ void main() {
       find.text('Streak: 2d (best 2d) · 30d: 100% · Most missed: —'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('gradual goal: switching on in December plans the next year', (
+    tester,
+  ) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    FlutterSecureStorage.setMockInitialValues({});
+    final store = AppSettingsStore(db);
+    await tester.runAsync(
+      () => store.setWakeSettings(
+        const WakeSettings(
+          enabled: true,
+          habitId: 'wake-up',
+          goalTime: '09:00',
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          clockProvider.overrideWithValue(() => DateTime(2026, 12, 25, 10)),
+          databaseProvider.overrideWithValue(db),
+          activeHabitsProvider.overrideWith(
+            (_) => Stream.value(const [
+              Habit(
+                id: 'wake-up',
+                name: 'Wake up',
+                kind: 'check',
+                position: 0,
+                updatedAt: 1,
+              ),
+            ]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: const Scaffold(body: SettingsScreen()),
+        ),
+      ),
+    );
+    Future<void> settle() async {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await settle();
+    final toggle = find.text('Move goal gradually');
+    await tester.scrollUntilVisible(
+      toggle,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Target goal'), findsNothing);
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await settle();
+
+    expect(
+      find.text("Today's goal 09:00 · 06:30 by 31 Dec 2027"),
+      findsOneWidget,
+    );
+    final saved = await tester.runAsync(store.loadWakeSettings);
+    expect(saved!.ramp!.encode(), '06:30,2027-01-01,2027-12-31');
+    expect(saved.goalFor(DateTime(2028)), '06:30');
   });
 }

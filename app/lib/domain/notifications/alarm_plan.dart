@@ -44,21 +44,27 @@ class PlannedWakeCheckin {
   final String habitId;
 }
 
+/// Days of wake-up notifications planned ahead. More than one, because iOS
+/// may not run the app for days, and the goal can differ per day.
+const wakePlanDays = 7;
+
 /// Complete alarm schedule computed from local reminders, habits, and settings.
 class AlarmPlan {
   const AlarmPlan({
     required this.reminderAlarms,
     this.eveningNudge,
     this.morningWeightAt,
-    this.bedtimeReminder,
-    this.wakeCheckin,
+    this.bedtimeReminders = const [],
+    this.wakeCheckins = const [],
   });
 
   final List<PlannedReminderAlarm> reminderAlarms;
   final PlannedHabitNudge? eveningNudge;
   final DateTime? morningWeightAt;
-  final PlannedBedtimeReminder? bedtimeReminder;
-  final PlannedWakeCheckin? wakeCheckin;
+
+  /// The next [wakePlanDays] of each, soonest first.
+  final List<PlannedBedtimeReminder> bedtimeReminders;
+  final List<PlannedWakeCheckin> wakeCheckins;
 }
 
 /// Builds the deterministic [AlarmPlan] relative to [now].
@@ -75,6 +81,7 @@ AlarmPlan buildAlarmPlan({
   bool wakeEnabled = false,
   String? wakeHabitId,
   String wakeGoalTime = '06:30',
+  WakeRamp? wakeRamp,
   int wakeGraceMinutes = 15,
   int wakeSleepMinutes = 480,
 }) {
@@ -162,69 +169,72 @@ AlarmPlan buildAlarmPlan({
     }
   }
 
-  PlannedBedtimeReminder? bedtimeReminder;
-  PlannedWakeCheckin? wakeCheckin;
+  final bedtimeReminders = <PlannedBedtimeReminder>[];
+  final wakeCheckins = <PlannedWakeCheckin>[];
   if (isWakeFeatureActive(
     enabled: wakeEnabled,
     wakeHabitId: wakeHabitId,
     habits: habits,
   )) {
-    final b = computeBedtime(
-      goalTime: wakeGoalTime,
-      sleepMinutes: wakeSleepMinutes,
-    );
-    var bedFire = DateTime(
-      now.year,
-      now.month,
-      now.day,
-      b.reminderHour,
-      b.reminderMinute,
-    );
-    if (!bedFire.isAfter(now)) {
-      bedFire = bedFire.add(const Duration(days: 1));
-    }
-    bedtimeReminder = PlannedBedtimeReminder(
-      fireAt: bedFire,
-      body: 'Bedtime in 30 min. Phone down soon.',
-    );
-
-    final (gh, gm) = parseHmOrDefault(wakeGoalTime);
     final todayStr = formatIsoDate(now);
     final wakeDoneToday = entries.any(
       (e) => e.date == todayStr && e.habitId == wakeHabitId && e.value == 'x',
     );
-    var wakeFire = DateTime(now.year, now.month, now.day, gh, gm);
-    if (!wakeFire.isAfter(now) || wakeDoneToday) {
-      wakeFire = wakeFire.add(const Duration(days: 1));
+    // Today's goal may be over, so look one day further.
+    for (var i = 0; i <= wakePlanDays; i++) {
+      final day = DateTime(now.year, now.month, now.day + i);
+      final (gh, gm) = parseHmOrDefault(
+        wakeGoalForDay(startTime: wakeGoalTime, day: day, ramp: wakeRamp),
+      );
+      final bedFire = DateTime(
+        day.year,
+        day.month,
+        day.day,
+        gh,
+        gm - wakeSleepMinutes - 30,
+      );
+      if (bedFire.isAfter(now) && bedtimeReminders.length < wakePlanDays) {
+        bedtimeReminders.add(
+          PlannedBedtimeReminder(
+            fireAt: bedFire,
+            body: 'Bedtime in 30 min. Phone down soon.',
+          ),
+        );
+      }
+      final wakeFire = DateTime(day.year, day.month, day.day, gh, gm);
+      if (wakeFire.isAfter(now) &&
+          !(i == 0 && wakeDoneToday) &&
+          wakeCheckins.length < wakePlanDays) {
+        wakeCheckins.add(
+          PlannedWakeCheckin(
+            fireAt: wakeFire,
+            // Android setTimeoutAfter(0) disables timeout; use >= 1000 ms.
+            timeoutAfterMs: wakeGraceMinutes <= 0
+                ? 1000
+                : wakeGraceMinutes * 60 * 1000,
+            habitId: wakeHabitId!,
+          ),
+        );
+      }
     }
-    // Android setTimeoutAfter(0) disables timeout; use >= 1000 ms for 0 grace.
-    final timeoutMs = wakeGraceMinutes <= 0
-        ? 1000
-        : wakeGraceMinutes * 60 * 1000;
-    wakeCheckin = PlannedWakeCheckin(
-      fireAt: wakeFire,
-      timeoutAfterMs: timeoutMs,
-      habitId: wakeHabitId!,
-    );
   }
 
   return AlarmPlan(
     reminderAlarms: alarms,
     eveningNudge: nudge,
     morningWeightAt: morningWeightAt,
-    bedtimeReminder: bedtimeReminder,
-    wakeCheckin: wakeCheckin,
+    bedtimeReminders: bedtimeReminders,
+    wakeCheckins: wakeCheckins,
   );
 }
 
 /// Caps [plan] to at most [maxCount] pending notifications for iOS (64-item OS limit),
-/// keeping the daily standing notifications first and the soonest reminders after.
+/// keeping the habit and wake-up notifications first and the soonest reminders after.
 AlarmPlan capAlarmPlanForIos(AlarmPlan plan, {int maxCount = 60}) {
   var standing = 0;
   if (plan.eveningNudge != null) standing++;
   if (plan.morningWeightAt != null) standing++;
-  if (plan.bedtimeReminder != null) standing++;
-  if (plan.wakeCheckin != null) standing++;
+  standing += plan.bedtimeReminders.length + plan.wakeCheckins.length;
   final remaining = (maxCount - standing).clamp(0, maxCount);
   final cappedReminders = plan.reminderAlarms.length <= remaining
       ? plan.reminderAlarms
@@ -233,8 +243,8 @@ AlarmPlan capAlarmPlanForIos(AlarmPlan plan, {int maxCount = 60}) {
     reminderAlarms: cappedReminders,
     eveningNudge: plan.eveningNudge,
     morningWeightAt: plan.morningWeightAt,
-    bedtimeReminder: plan.bedtimeReminder,
-    wakeCheckin: plan.wakeCheckin,
+    bedtimeReminders: plan.bedtimeReminders,
+    wakeCheckins: plan.wakeCheckins,
   );
 }
 

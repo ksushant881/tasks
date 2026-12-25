@@ -1,5 +1,6 @@
 import 'package:uuid/uuid.dart';
 
+import '../../domain/habits/default_ticks.dart';
 import '../../domain/reminders/reminder_groups.dart';
 import '../../domain/sync/models.dart';
 import '../db/app_database.dart';
@@ -85,6 +86,18 @@ class TasksRepository {
     await db.upsertHabitEntry(entry);
     return entry;
   }
+
+  /// Ticks today's "No ..." habits that have no entry yet.
+  Future<void> fillDefaultTicks() => db.transaction(() async {
+    final ticks = defaultTicksForToday(
+      habits: await db.getAllHabits(),
+      entries: await db.getAllHabitEntries(),
+      now: now(),
+    );
+    for (final e in ticks) {
+      await db.upsertHabitEntry(e);
+    }
+  });
 
   Future<JournalEntry> createJournalEntry({
     required String kind,

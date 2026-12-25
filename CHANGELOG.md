@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Habits named "No ..." (things to avoid) are ticked by default each day; untick one on a day you slipped.
+- `Move goal gradually` in Settings > Wake-up: the wake goal moves in 5-minute steps to a target time between two dates, and bedtime, check-in, tick deadline and widget button follow it.
+- `tasks-vault` sends a habit as inactive when its column is removed or renamed in `Daily Habits.md`.
 - iOS app target (`app/ios/`), `DarwinNotificationCategory` background actions, 60-notification iOS alarm cap (`capAlarmPlanForIos`), app-resume sync, `home_widget`/exact-alarm platform guards, iPhone safe-area/keyboard layout tests, and `.github/workflows/ios.yml` unsigned `Tasks.ipa` workflow.
 - Wake-up goal in Settings (wake habit picker, goal time, grace window, sleep length, computed bedtime/reminder), bedtime reminder & `"I'm up"` check-in notifications, morning `"I'm up"` widget button, deadline enforcement on habit ticks, and `Wake-up` summary card in `Stats`.
 - Default previous year in January and Previous/Next year navigation on `Year in review` and `Good things`.
@@ -17,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Today`: summary card with the date, what is left and a habit progress ring; reminders grouped in cards; habits as round tick buttons.
 - `Habits`: progress card, habit cards with streak and last-7-days dots (long-press a card to change its mark), filled 7-day grid.
 - `Upcoming`, `Someday` and `Done` show reminders in cards under readable date headings.
+
+### Fixed
+- A sync no longer removes notifications that are still on screen; only those of finished reminders and a done wake-up go away.
+- `Year in review` counts an unticked 31 December of a past year as missed.
+- Weekly reminder chart in `Stats` has whole numbers on its axis.
+- A late wake tick on a past day names that day in its message.
 
 ## [0.3.0] - 2026-12-23
 

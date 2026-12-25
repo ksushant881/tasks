@@ -76,21 +76,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Future<void> _saveWake({
-    required bool enabled,
-    required String? habitId,
-    required String goalTime,
-    required int graceMinutes,
-    required int sleepMinutes,
-  }) async {
+  Future<void> _saveWake(WakeSettings wake) async {
     final store = ref.read(settingsStoreProvider);
-    await store.setWakeSettings(
-      enabled: enabled,
-      habitId: habitId,
-      goalTime: goalTime,
-      graceMinutes: graceMinutes,
-      sleepMinutes: sleepMinutes,
-    );
+    await store.setWakeSettings(wake);
     ref.invalidate(settingsStateProvider);
     final db = ref.read(databaseProvider);
     final now = ref.read(clockProvider);
@@ -258,7 +246,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               },
             ),
             const Divider(height: 32),
-            _WakeUpSettingsSection(cfg: cfg, habits: habits, onSave: _saveWake),
+            _WakeUpSettingsSection(
+              cfg: cfg.wake,
+              habits: habits,
+              today: ref.watch(clockProvider)(),
+              onSave: _saveWake,
+            ),
             const Divider(height: 32),
             if (!isIOS)
               ListTile(
@@ -289,42 +282,108 @@ class _WakeUpSettingsSection extends StatelessWidget {
   const _WakeUpSettingsSection({
     required this.cfg,
     required this.habits,
+    required this.today,
     required this.onSave,
   });
 
-  final SettingsState cfg;
+  final WakeSettings cfg;
   final List<Habit> habits;
-  final Future<void> Function({
-    required bool enabled,
-    required String? habitId,
-    required String goalTime,
-    required int graceMinutes,
-    required int sleepMinutes,
-  })
-  onSave;
+  final DateTime today;
+  final Future<void> Function(WakeSettings) onSave;
 
   static const _graceChoices = [0, 10, 15, 30];
   static const _sleepChoices = [360, 390, 420, 450, 480, 510, 540];
+  static final _dateFormat = DateFormat('d MMM yyyy');
+
+  /// A change over a full calendar year; in December, over the next one.
+  WakeRamp _defaultRamp() {
+    final from = today.month == 12
+        ? DateTime(today.year + 1)
+        : DateTime(today.year, today.month, today.day);
+    return WakeRamp(
+      targetTime: '06:30',
+      from: from,
+      to: DateTime(from.year, 12, 31),
+    );
+  }
+
+  Widget _timeTile(
+    BuildContext context, {
+    required String title,
+    required String time,
+    required void Function(String) onPicked,
+  }) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(title),
+    subtitle: Text(time),
+    trailing: const Icon(Icons.access_time),
+    onTap: () async {
+      final (h, m) = parseHmOrDefault(time);
+      final picked = await showTimePicker(
+        context: context,
+        initialTime: TimeOfDay(hour: h, minute: m),
+      );
+      if (picked != null) onPicked(formatHm(picked.hour, picked.minute));
+    },
+  );
+
+  Widget _dateTile(
+    BuildContext context, {
+    required String title,
+    required DateTime date,
+    required DateTime first,
+    required DateTime last,
+    required void Function(DateTime) onPicked,
+  }) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(title),
+    subtitle: Text(_dateFormat.format(date)),
+    trailing: const Icon(Icons.calendar_today_outlined),
+    onTap: () async {
+      final picked = await showDatePicker(
+        context: context,
+        initialDate: date,
+        firstDate: first,
+        lastDate: last,
+      );
+      if (picked != null) onPicked(picked);
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
     final checkHabits = habits
         .where((h) => h.active && h.kind == 'check')
         .toList();
-    final selectedHabitId = checkHabits.any((h) => h.id == cfg.wakeHabitId)
-        ? cfg.wakeHabitId
+    final selectedHabitId = checkHabits.any((h) => h.id == cfg.habitId)
+        ? cfg.habitId
         : null;
+    final wake = cfg.copyWith(habitId: () => selectedHabitId);
     final active = isWakeFeatureActive(
-      enabled: cfg.wakeEnabled,
+      enabled: wake.enabled,
       wakeHabitId: selectedHabitId,
       habits: habits,
     );
+    final ramp = wake.ramp;
+    final goalToday = wake.goalFor(today);
     final bed = computeBedtime(
-      goalTime: cfg.wakeGoalTime,
-      sleepMinutes: cfg.wakeSleepMinutes,
+      goalTime: goalToday,
+      sleepMinutes: wake.sleepMinutes,
     );
     final bedText = formatHm(bed.bedtimeHour, bed.bedtimeMinute);
     final remText = formatHm(bed.reminderHour, bed.reminderMinute);
+    final hintStyle = Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+
+    void saveRamp({String? target, DateTime? from, DateTime? to}) => onSave(
+      wake.copyWith(
+        ramp: () => WakeRamp(
+          targetTime: target ?? ramp!.targetTime,
+          from: from ?? ramp!.from,
+          to: to ?? ramp!.to,
+        ),
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -337,16 +396,10 @@ class _WakeUpSettingsSection extends StatelessWidget {
           subtitle: Text(
             active
                 ? 'Active'
-                : (cfg.wakeEnabled ? 'Pick a wake habit below' : 'Off'),
+                : (wake.enabled ? 'Pick a wake habit below' : 'Off'),
           ),
-          value: cfg.wakeEnabled,
-          onChanged: (v) => onSave(
-            enabled: v,
-            habitId: selectedHabitId,
-            goalTime: cfg.wakeGoalTime,
-            graceMinutes: cfg.wakeGraceMinutes,
-            sleepMinutes: cfg.wakeSleepMinutes,
-          ),
+          value: wake.enabled,
+          onChanged: (v) => onSave(wake.copyWith(enabled: v)),
         ),
         DropdownButtonFormField<String?>(
           initialValue: selectedHabitId,
@@ -359,39 +412,56 @@ class _WakeUpSettingsSection extends StatelessWidget {
             for (final h in checkHabits)
               DropdownMenuItem<String?>(value: h.id, child: Text(h.name)),
           ],
-          onChanged: (v) => onSave(
-            enabled: cfg.wakeEnabled,
-            habitId: v,
-            goalTime: cfg.wakeGoalTime,
-            graceMinutes: cfg.wakeGraceMinutes,
-            sleepMinutes: cfg.wakeSleepMinutes,
-          ),
+          onChanged: (v) => onSave(wake.copyWith(habitId: () => v)),
         ),
         const SizedBox(height: 8),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Wake goal'),
-          subtitle: Text(cfg.wakeGoalTime),
-          trailing: const Icon(Icons.access_time),
-          onTap: () async {
-            final (gh, gm) = parseHmOrDefault(cfg.wakeGoalTime);
-            final picked = await showTimePicker(
-              context: context,
-              initialTime: TimeOfDay(hour: gh, minute: gm),
-            );
-            if (picked == null) return;
-            await onSave(
-              enabled: cfg.wakeEnabled,
-              habitId: selectedHabitId,
-              goalTime: formatHm(picked.hour, picked.minute),
-              graceMinutes: cfg.wakeGraceMinutes,
-              sleepMinutes: cfg.wakeSleepMinutes,
-            );
-          },
+        _timeTile(
+          context,
+          title: ramp == null ? 'Wake goal' : 'Start goal',
+          time: wake.goalTime,
+          onPicked: (t) => onSave(wake.copyWith(goalTime: t)),
         ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Move goal gradually'),
+          subtitle: Text(
+            ramp == null
+                ? 'Off'
+                : "Today's goal $goalToday · ${ramp.targetTime} by "
+                      '${_dateFormat.format(ramp.to)}',
+          ),
+          value: ramp != null,
+          onChanged: (v) =>
+              onSave(wake.copyWith(ramp: () => v ? _defaultRamp() : null)),
+        ),
+        if (ramp != null) ...[
+          _timeTile(
+            context,
+            title: 'Target goal',
+            time: ramp.targetTime,
+            onPicked: (t) => saveRamp(target: t),
+          ),
+          _dateTile(
+            context,
+            title: 'Start moving on',
+            date: ramp.from,
+            first: DateTime(2020),
+            last: ramp.to.subtract(const Duration(days: 1)),
+            onPicked: (d) => saveRamp(from: d),
+          ),
+          _dateTile(
+            context,
+            title: 'Reach target on',
+            date: ramp.to,
+            first: ramp.from.add(const Duration(days: 1)),
+            last: DateTime(ramp.from.year + 5, 12, 31),
+            onPicked: (d) => saveRamp(to: d),
+          ),
+        ],
+        const SizedBox(height: 8),
         DropdownButtonFormField<int>(
-          initialValue: _graceChoices.contains(cfg.wakeGraceMinutes)
-              ? cfg.wakeGraceMinutes
+          initialValue: _graceChoices.contains(wake.graceMinutes)
+              ? wake.graceMinutes
               : 15,
           decoration: const InputDecoration(
             labelText: 'Grace window',
@@ -401,21 +471,12 @@ class _WakeUpSettingsSection extends StatelessWidget {
             for (final g in _graceChoices)
               DropdownMenuItem<int>(value: g, child: Text('$g min')),
           ],
-          onChanged: (v) {
-            if (v == null) return;
-            onSave(
-              enabled: cfg.wakeEnabled,
-              habitId: selectedHabitId,
-              goalTime: cfg.wakeGoalTime,
-              graceMinutes: v,
-              sleepMinutes: cfg.wakeSleepMinutes,
-            );
-          },
+          onChanged: (v) => onSave(wake.copyWith(graceMinutes: v)),
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<int>(
-          initialValue: _sleepChoices.contains(cfg.wakeSleepMinutes)
-              ? cfg.wakeSleepMinutes
+          initialValue: _sleepChoices.contains(wake.sleepMinutes)
+              ? wake.sleepMinutes
               : 480,
           decoration: const InputDecoration(
             labelText: 'Sleep length',
@@ -428,23 +489,10 @@ class _WakeUpSettingsSection extends StatelessWidget {
                 child: Text(s % 60 == 0 ? '${s ~/ 60} h' : '${s ~/ 60} h 30 m'),
               ),
           ],
-          onChanged: (v) {
-            if (v == null) return;
-            onSave(
-              enabled: cfg.wakeEnabled,
-              habitId: selectedHabitId,
-              goalTime: cfg.wakeGoalTime,
-              graceMinutes: cfg.wakeGraceMinutes,
-              sleepMinutes: v,
-            );
-          },
+          onChanged: (v) => onSave(wake.copyWith(sleepMinutes: v)),
         ),
         const SizedBox(height: 8),
-        Text(
-          'Bedtime $bedText, reminder $remText',
-          style: Theme.of(context).textTheme.bodyMedium
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-        ),
+        Text('Bedtime $bedText, reminder $remText', style: hintStyle),
       ],
     );
   }

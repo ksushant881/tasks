@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 import '../../domain/sync/merge.dart';
 import '../db/app_database.dart';
 import '../notifications/notification_service.dart';
+import '../repositories/tasks_repository.dart';
 import '../settings/app_settings.dart';
 import '../widget/widget_bridge.dart';
 import 'sync_client.dart';
@@ -25,6 +26,8 @@ class SyncService {
 
   /// Runs a sync cycle if configured and not in backoff (unless [force] is true).
   Future<SyncCallResult> syncNow({bool force = false}) async {
+    final repo = TasksRepository(db: db, now: now);
+    await repo.fillDefaultTicks();
     final cfg = await settings.load();
     final token = await settings.getToken();
     if (cfg.serverUrl.isEmpty || token == null || token.isEmpty) {
@@ -83,6 +86,8 @@ class SyncService {
 
     if (result.isOk) {
       await db.applySyncResult(result.response!);
+      // A habit that just arrived; its tick goes out with the next sync.
+      await repo.fillDefaultTicks();
       if (audioDir != null && await audioDir.exists()) {
         final allJournal = await db.getAllJournalEntries();
         const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;

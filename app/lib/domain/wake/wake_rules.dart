@@ -1,3 +1,6 @@
+import 'package:intl/intl.dart';
+
+import '../reminders/reminder_groups.dart';
 import '../sync/models.dart';
 
 /// Parses an `"HH:MM"` string into `(hour, minute)`, or `(6, 30)` if invalid.
@@ -19,6 +22,57 @@ import '../sync/models.dart';
 /// Formats `(hour, minute)` as zero-padded `HH:MM`.
 String formatHm(int hour, int minute) =>
     '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+
+/// A wake goal that moves in small steps to [targetTime] between two dates.
+class WakeRamp {
+  const WakeRamp({
+    required this.targetTime,
+    required this.from,
+    required this.to,
+  });
+
+  final String targetTime;
+
+  /// First and last day of the change (dates, time ignored).
+  final DateTime from;
+  final DateTime to;
+
+  String encode() => '$targetTime,${formatIsoDate(from)},${formatIsoDate(to)}';
+
+  /// Reads [encode]d text; null when empty or invalid.
+  static WakeRamp? parse(String? raw) {
+    final parts = (raw ?? '').split(',');
+    if (parts.length != 3) return null;
+    final from = DateTime.tryParse(parts[1]);
+    final to = DateTime.tryParse(parts[2]);
+    if (from == null || to == null || !to.isAfter(from)) return null;
+    return WakeRamp(targetTime: parts[0], from: from, to: to);
+  }
+}
+
+/// The wake goal for [day]: [startTime] without a [ramp] or before it, the
+/// target after it, and in between a 5-minute step on the way there.
+String wakeGoalForDay({
+  required String startTime,
+  required DateTime day,
+  WakeRamp? ramp,
+}) {
+  if (ramp == null) return startTime;
+  // UTC dates, so a daylight-saving change can't shift the day count.
+  DateTime date(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+  final passed = date(day).difference(date(ramp.from)).inDays;
+  final length = date(ramp.to).difference(date(ramp.from)).inDays;
+  if (passed <= 0) return startTime;
+  if (passed >= length) return ramp.targetTime;
+
+  final (sh, sm) = parseHmOrDefault(startTime);
+  final (th, tm) = parseHmOrDefault(ramp.targetTime);
+  final start = sh * 60 + sm;
+  // Truncating division: always rounds toward the start goal.
+  final moved = (th * 60 + tm - start) * passed ~/ (length * 5) * 5;
+  final goal = start + moved;
+  return formatHm(goal ~/ 60, goal % 60);
+}
 
 /// True when the wake-up feature is enabled and points to an active check habit.
 bool isWakeFeatureActive({
@@ -100,9 +154,13 @@ bool isWidgetWakeWindow({
 }
 
 /// Short refusal message shown when ticking the wake habit after the deadline.
+///
+/// Names the day when it is not today.
 String formatWakeDeadlineMessage({
   required String goalTime,
   required int graceMinutes,
+  required DateTime day,
+  required DateTime now,
 }) {
   final (h, m) = parseHmOrDefault(goalTime);
   final deadline = DateTime(
@@ -112,5 +170,9 @@ String formatWakeDeadlineMessage({
     h,
     m,
   ).add(Duration(minutes: graceMinutes));
-  return 'Wake goal was ${formatHm(deadline.hour, deadline.minute)} today';
+  final time = formatHm(deadline.hour, deadline.minute);
+  if (formatIsoDate(day) == formatIsoDate(now)) {
+    return 'Wake goal was $time today';
+  }
+  return 'Wake goal for ${DateFormat('d MMM').format(day)} was $time';
 }

@@ -7,6 +7,7 @@ import '../../core/clock.dart';
 import '../../core/platform.dart';
 import '../../domain/notifications/alarm_plan.dart';
 import '../../domain/reminders/reminder_groups.dart';
+import '../../domain/sync/models.dart';
 import '../../domain/wake/wake_rules.dart';
 import '../db/app_database.dart';
 import '../repositories/tasks_repository.dart';
@@ -22,8 +23,14 @@ const String iosCategoryWake = 'tasks_wake';
 const String iosCategoryWeight = 'tasks_weight';
 const int eveningNudgeNotificationId = 900001;
 const int morningWeightNotificationId = 900002;
-const int bedtimeNotificationId = 900003;
-const int wakeCheckinNotificationId = 900004;
+const int bedtimeSnoozeNotificationId = 900005;
+
+/// First of [wakePlanDays] ids each, soonest notification first.
+const int bedtimeNotificationId = 900100;
+const int wakeCheckinNotificationId = 900200;
+
+int reminderNotificationId(String reminderId) =>
+    reminderId.hashCode & 0x7fffffff;
 
 const String actionDone = 'done';
 const String actionSnooze1h = 'snooze_1h';
@@ -80,7 +87,7 @@ Future<bool> handleNotificationAction(
             canTickWakeHabit(
               now: current,
               day: current,
-              goalTime: wake.goalTime,
+              goalTime: wake.goalFor(current),
               graceMinutes: wake.graceMinutes,
               currentlyDone: false,
             )) {
@@ -278,8 +285,6 @@ class NotificationService {
     required DateTime Function() now,
   }) async {
     await initialize();
-    await _plugin.cancelAll();
-
     final cfg = await settingsStore.load();
     final reminders = await db.getAllReminders();
     final habits = await db.getAllHabits();
@@ -298,11 +303,22 @@ class NotificationService {
       wakeEnabled: cfg.wakeEnabled,
       wakeHabitId: cfg.wakeHabitId,
       wakeGoalTime: cfg.wakeGoalTime,
+      wakeRamp: cfg.wakeRamp,
       wakeGraceMinutes: cfg.wakeGraceMinutes,
       wakeSleepMinutes: cfg.wakeSleepMinutes,
     );
 
     final effectivePlan = isIOS ? capAlarmPlanForIos(plan) : plan;
+    await _cancelOutdated(
+      plan: effectivePlan,
+      reminders: reminders,
+      wakeDoneToday: entries.any(
+        (e) =>
+            e.date == formatIsoDate(now()) &&
+            e.habitId == cfg.wakeHabitId &&
+            e.value == 'x',
+      ),
+    );
 
     final androidPlugin = _plugin
         .resolvePlatformSpecificImplementation<
@@ -319,7 +335,7 @@ class NotificationService {
         : AndroidScheduleMode.inexactAllowWhileIdle;
 
     for (final alarm in effectivePlan.reminderAlarms) {
-      final notifId = alarm.reminderId.hashCode & 0x7fffffff;
+      final notifId = reminderNotificationId(alarm.reminderId);
       await _plugin.zonedSchedule(
         notifId,
         alarm.title,
@@ -398,12 +414,12 @@ class NotificationService {
       );
     }
 
-    if (effectivePlan.bedtimeReminder != null) {
+    for (final (i, bedtime) in effectivePlan.bedtimeReminders.indexed) {
       await _plugin.zonedSchedule(
-        bedtimeNotificationId,
+        bedtimeNotificationId + i,
         'Bedtime',
-        effectivePlan.bedtimeReminder!.body,
-        tz.TZDateTime.from(effectivePlan.bedtimeReminder!.fireAt, tz.local),
+        bedtime.body,
+        tz.TZDateTime.from(bedtime.fireAt, tz.local),
         const NotificationDetails(
           android: AndroidNotificationDetails(
             nudgeChannelId,
@@ -435,12 +451,12 @@ class NotificationService {
       );
     }
 
-    if (effectivePlan.wakeCheckin != null) {
+    for (final (i, checkin) in effectivePlan.wakeCheckins.indexed) {
       await _plugin.zonedSchedule(
-        wakeCheckinNotificationId,
+        wakeCheckinNotificationId + i,
         'Wake up',
         'Time to get up',
-        tz.TZDateTime.from(effectivePlan.wakeCheckin!.fireAt, tz.local),
+        tz.TZDateTime.from(checkin.fireAt, tz.local),
         NotificationDetails(
           android: AndroidNotificationDetails(
             nudgeChannelId,
@@ -448,7 +464,7 @@ class NotificationService {
             channelDescription: 'Daily habit and weight reminders',
             importance: Importance.high,
             priority: Priority.high,
-            timeoutAfter: effectivePlan.wakeCheckin!.timeoutAfterMs,
+            timeoutAfter: checkin.timeoutAfterMs,
             actions: const [
               AndroidNotificationAction(
                 actionImUp,
@@ -461,11 +477,43 @@ class NotificationService {
             categoryIdentifier: iosCategoryWake,
           ),
         ),
-        payload: 'wake:${effectivePlan.wakeCheckin!.habitId}',
+        payload: 'wake:${checkin.habitId}',
         androidScheduleMode: scheduleMode,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
       );
+    }
+  }
+
+  /// Cancels alarms that left the plan and dismisses shown notifications that
+  /// are done. Everything else on screen stays: a rebuild runs on every sync.
+  Future<void> _cancelOutdated({
+    required AlarmPlan plan,
+    required List<Reminder> reminders,
+    required bool wakeDoneToday,
+  }) async {
+    final planned = {
+      for (final a in plan.reminderAlarms) reminderNotificationId(a.reminderId),
+      if (plan.eveningNudge != null) eveningNudgeNotificationId,
+      if (plan.morningWeightAt != null) morningWeightNotificationId,
+      for (var i = 0; i < plan.bedtimeReminders.length; i++)
+        bedtimeNotificationId + i,
+      for (var i = 0; i < plan.wakeCheckins.length; i++)
+        wakeCheckinNotificationId + i,
+      bedtimeSnoozeNotificationId,
+    };
+    for (final p in await _plugin.pendingNotificationRequests()) {
+      if (!planned.contains(p.id)) await _plugin.cancel(p.id);
+    }
+
+    final done = {
+      for (final r in reminders)
+        if (r.deleted || r.completedAt != null) reminderNotificationId(r.id),
+      if (wakeDoneToday)
+        for (var i = 0; i < wakePlanDays; i++) wakeCheckinNotificationId + i,
+    };
+    for (final a in await _plugin.getActiveNotifications()) {
+      if (done.contains(a.id)) await _plugin.cancel(a.id!);
     }
   }
 
@@ -481,7 +529,7 @@ class NotificationService {
         ? AndroidScheduleMode.exactAllowWhileIdle
         : AndroidScheduleMode.inexactAllowWhileIdle;
     await _plugin.zonedSchedule(
-      bedtimeNotificationId,
+      bedtimeSnoozeNotificationId,
       'Bedtime',
       'Bedtime in 30 min. Phone down soon.',
       tz.TZDateTime.from(fireAt, tz.local),

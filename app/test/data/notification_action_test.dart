@@ -219,11 +219,13 @@ void main() {
         ),
       );
       await AppSettingsStore(db).setWakeSettings(
-        enabled: true,
-        habitId: 'wake-up',
-        goalTime: '06:30',
-        graceMinutes: 15,
-        sleepMinutes: 480,
+        const WakeSettings(
+          enabled: true,
+          habitId: 'wake-up',
+          goalTime: '06:30',
+          graceMinutes: 15,
+          sleepMinutes: 480,
+        ),
       );
 
       var synced = 0;

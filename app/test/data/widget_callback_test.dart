@@ -219,11 +219,13 @@ void main() {
         ),
       );
       await AppSettingsStore(db).setWakeSettings(
-        enabled: true,
-        habitId: 'wake-up',
-        goalTime: '06:30',
-        graceMinutes: 15,
-        sleepMinutes: 480,
+        const WakeSettings(
+          enabled: true,
+          habitId: 'wake-up',
+          goalTime: '06:30',
+          graceMinutes: 15,
+          sleepMinutes: 480,
+        ),
       );
 
       // 06:45 is refused.
@@ -260,4 +262,32 @@ void main() {
       expect((await db.getAllHabitEntries()).single.value, equals(''));
     },
   );
+
+  test('first widget tap of the day unticks a "No ..." habit', () async {
+    await db.applySyncResult(
+      const SyncResponse(
+        cursor: 2,
+        habits: [
+          Habit(
+            id: 'no-sugar',
+            name: 'No sugar',
+            kind: 'check',
+            position: 3,
+            updatedAt: 100,
+          ),
+        ],
+      ),
+    );
+    Future<String> tap() async {
+      await handleWidgetUri(
+        Uri.parse('tasks://habit?id=no-sugar'),
+        db: db,
+        now: () => now,
+      );
+      return (await db.getAllHabitEntries()).single.value;
+    }
+
+    expect(await tap(), '');
+    expect(await tap(), 'x');
+  });
 }

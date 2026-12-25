@@ -1,0 +1,79 @@
+import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tasks/data/db/app_database.dart';
+import 'package:tasks/data/notifications/notification_service.dart';
+import 'package:tasks/data/settings/app_settings.dart';
+import 'package:tasks/domain/sync/models.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'a rebuild keeps shown notifications and drops only done ones',
+    () async {
+      AndroidFlutterLocalNotificationsPlugin.registerWith();
+      FlutterSecureStorage.setMockInitialValues({});
+      final db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final now = DateTime(2026, 12, 25, 9, 5);
+      Reminder reminder(String id, {int? completedAt}) => Reminder(
+        id: id,
+        title: id,
+        dueDate: '2026-12-25',
+        remindTime: '09:00',
+        completedAt: completedAt,
+        updatedAt: 1,
+      );
+      await db.upsertReminder(reminder('open'));
+      await db.upsertReminder(reminder('done', completedAt: 1));
+
+      final open = reminderNotificationId('open');
+      final done = reminderNotificationId('done');
+      const stale = 4242;
+      final cancelled = <int>[];
+      final calls = <String>[];
+      const channel = MethodChannel(
+        'dexterous.com/flutter/local_notifications',
+      );
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        switch (call.method) {
+          case 'pendingNotificationRequests':
+            return [
+              for (final id in [stale, bedtimeSnoozeNotificationId]) {'id': id},
+            ];
+          case 'getActiveNotifications':
+            return [
+              for (final id in [open, done, wakeCheckinNotificationId])
+                {'id': id},
+            ];
+          case 'cancel':
+            cancelled.add((call.arguments as Map)['id'] as int);
+            return null;
+          case 'initialize':
+          case 'requestNotificationsPermission':
+          case 'canScheduleExactNotifications':
+            return true;
+          default:
+            return null;
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      await NotificationService(FlutterLocalNotificationsPlugin())
+          .rebuildAlarms(
+            db: db,
+            settingsStore: AppSettingsStore(db),
+            now: () => now,
+          );
+
+      expect(calls, isNot(contains('cancelAll')));
+      expect(cancelled, [stale, done]);
+    },
+  );
+}

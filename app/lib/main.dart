@@ -141,6 +141,7 @@ class _TasksAppState extends ConsumerState<TasksApp> {
   @override
   void initState() {
     super.initState();
+    unawaited(ref.read(repositoryProvider).fillDefaultTicks());
     // Pick up habit ticks and completions made from the home-screen widget
     // while the app was in the background.
     _lifecycle = AppLifecycleListener(

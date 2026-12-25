@@ -50,7 +50,7 @@ Future<void> toggleOrLogHabit({
         !canTickWakeHabit(
           now: now,
           day: day,
-          goalTime: wake.goalTime,
+          goalTime: wake.goalFor(day),
           graceMinutes: wake.graceMinutes,
           currentlyDone: value == 'x',
         )) {
@@ -58,8 +58,10 @@ Future<void> toggleOrLogHabit({
         showAppSnackBar(
           context,
           formatWakeDeadlineMessage(
-            goalTime: wake.goalTime,
+            goalTime: wake.goalFor(day),
             graceMinutes: wake.graceMinutes,
+            day: day,
+            now: now,
           ),
         );
       }
