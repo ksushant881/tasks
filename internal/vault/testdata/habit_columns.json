@@ -1,0 +1,11 @@
+[
+  { "name": "Swim", "id": "swim", "kind": "check" },
+  { "name": "  Wake up ", "id": "wake-up", "kind": "check" },
+  { "name": "No sugar", "id": "no-sugar", "kind": "check" },
+  { "name": "Weight (kg)", "id": "weight-kg", "kind": "number" },
+  { "name": "Body weight", "id": "body-weight", "kind": "number" },
+  { "name": "Read 10 pages!", "id": "read-10-pages", "kind": "check" },
+  { "name": "--Tea / coffee--", "id": "tea-coffee", "kind": "check" },
+  { "name": "Café walk", "id": "caf-walk", "kind": "check" },
+  { "name": "Wake 6:30", "id": "wake-6-30", "kind": "check" }
+]

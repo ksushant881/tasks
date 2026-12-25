@@ -44,6 +44,10 @@ go build -o tasks-vault.exe ./cmd/tasks-vault
 tasks-vault.exe sync --dry-run
 ```
 
+### Google Sheet instead of a vault
+
+`sheets/Code.gs` keeps habits and ticks in step with a Google Sheet. Setup: [Your habits in a Google Sheet](docs/google-sheet.md). Tests: `node --test sheets/Code.test.js`.
+
 ## Documentation
 
 - [Architecture](docs/architecture.md)

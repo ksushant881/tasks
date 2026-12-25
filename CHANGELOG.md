@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Google Sheet sync (`sheets/Code.gs`, an Apps Script): columns become habits in the app, ticks from the app fill the rows. Setup guide in `docs/google-sheet.md`.
 - Several people can use one server: each token belongs to a user and a role (`phone`, `vault`, `sheet`), and every query is limited to that user (migration `004_users.sql`). Tokens named `phone` and `vault` keep working. Back up the database before the upgrade; see the runbook.
 - `Voice notes` switch in Settings: off hides the record buttons in the app and on the widget.
 - iPhone widget (`app/ios/TasksWidget`): small, medium and large on the home screen, circle and rectangle on the lock screen, with habit and reminder ticks, `I'm up`, quick add, voice journal and weight buttons.

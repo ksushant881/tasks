@@ -42,6 +42,9 @@ jobs:
       - name: Run tests with race detector
         run: go test -race ./...
 
+      - name: Test the Google Sheet script
+        run: node --test sheets/Code.test.js
+
   docker:
     needs: check
     runs-on: ubuntu-latest
