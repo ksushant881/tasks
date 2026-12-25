@@ -11,6 +11,40 @@ import (
 	"time"
 )
 
+var (
+	hashA = strings.Repeat("aa", 32)
+	hashB = strings.Repeat("bb", 32)
+)
+
+func TestIdentities(t *testing.T) {
+	sum := sha256.Sum256([]byte("secret-test-token"))
+	hash := hex.EncodeToString(sum[:])
+	for name, want := range map[string]Identity{
+		"phone":           {User: "u1", Role: RolePhone},
+		"vault":           {User: "u1", Role: RoleVault},
+		"u2/sheet":        {User: "u2", Role: RoleSheet},
+		"u1/phone-iphone": {User: "u1", Role: RolePhone, Label: "iphone"},
+	} {
+		// A second phone of the same user is fine when its label differs.
+		v, err := ParseTokenHashes(name + ":" + hash + ",u1/phone-other:" + hashB)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got, ok := v.Authenticate("secret-test-token")
+		if !ok || got != want {
+			t.Errorf("%s: got %+v (%v), want %+v", name, got, ok, want)
+		}
+	}
+
+	v, err := ParseTokenHashes("u1/vault:" + hashA + ",u2/phone:" + hashB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !v.HasRole("u1", RoleVault) || v.HasRole("u2", RoleVault) || v.HasRole("u1", RolePhone) {
+		t.Error("HasRole must match the user and the role together")
+	}
+}
+
 func TestParseTokenHashes(t *testing.T) {
 	badInputs := []string{
 		"",
@@ -19,6 +53,13 @@ func TestParseTokenHashes(t *testing.T) {
 		":abcd",
 		"phone:nothex",
 		"phone:abcd", // too short
+		"laptop:" + hashA,
+		"U1/phone:" + hashA,
+		"u1/:" + hashA,
+		"u1/phone-:" + hashA,
+		"abcdefghijklmnopq/phone:" + hashA, // user longer than 16
+		"phone:" + hashA + ",u1/phone:" + hashB,
+		"u1/phone:" + hashA + ",u2/phone:" + hashA, // same token twice
 	}
 	for _, in := range badInputs {
 		if _, err := ParseTokenHashes(in); err == nil {
@@ -30,7 +71,7 @@ func TestParseTokenHashes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateToken: %v", err)
 	}
-	if tok == "" || !strings.HasPrefix(hashLine, "phone:") {
+	if tok == "" || !strings.HasPrefix(hashLine, "u1/phone:") {
 		t.Fatalf("unexpected GenerateToken output: %q / %q", tok, hashLine)
 	}
 
@@ -39,8 +80,8 @@ func TestParseTokenHashes(t *testing.T) {
 		t.Fatalf("ParseTokenHashes: %v", err)
 	}
 	dev, ok := v.Authenticate(tok)
-	if !ok || dev != "phone" {
-		t.Fatalf("expected phone, got %q (%v)", dev, ok)
+	if !ok || dev != (Identity{User: "u1", Role: RolePhone}) {
+		t.Fatalf("expected u1/phone, got %q (%v)", dev, ok)
 	}
 	if _, ok := v.Authenticate("wrong-token"); ok {
 		t.Fatalf("expected wrong token to fail")

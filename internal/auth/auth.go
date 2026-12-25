@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -18,12 +19,55 @@ import (
 
 type ctxKey int
 
-const deviceCtxKey ctxKey = 1
+const identityCtxKey ctxKey = 1
 
-// DeviceEntry maps a device name to its SHA-256 token hash.
-type DeviceEntry struct {
-	Device string
-	Hash   [32]byte
+// DefaultUser owns the data from before users existed, and tokens configured without a user.
+const DefaultUser = "u1"
+
+// Roles decide what a token may do.
+const (
+	RolePhone = "phone"
+	RoleVault = "vault"
+	RoleSheet = "sheet"
+)
+
+// Identity is who a token belongs to.
+type Identity struct {
+	User string
+	Role string
+	// Label tells apart several tokens of one user and role, e.g. two phones.
+	Label string
+}
+
+func (id Identity) String() string {
+	if id.User == "" {
+		return ""
+	}
+	name := id.User + "/" + id.Role
+	if id.Label != "" {
+		name += "-" + id.Label
+	}
+	return name
+}
+
+// "user/role-label"; user and label are optional.
+var identityPattern = regexp.MustCompile(`^(?:([a-z0-9]{1,16})/)?(phone|vault|sheet)(?:-([a-z0-9-]{1,32}))?$`)
+
+func parseIdentity(name string) (Identity, error) {
+	m := identityPattern.FindStringSubmatch(name)
+	if m == nil {
+		return Identity{}, fmt.Errorf("invalid device %q: want user/role or user/role-label, user [a-z0-9]{1,16}, role phone, vault or sheet, label [a-z0-9-]{1,32}", name)
+	}
+	id := Identity{User: m[1], Role: m[2], Label: m[3]}
+	if id.User == "" {
+		id.User = DefaultUser
+	}
+	return id, nil
+}
+
+type tokenEntry struct {
+	identity Identity
+	hash     [32]byte
 }
 
 type failureEntry struct {
@@ -34,7 +78,7 @@ type failureEntry struct {
 
 // Verifier authenticates bearer tokens and tracks per-IP auth failures.
 type Verifier struct {
-	entries []DeviceEntry
+	entries []tokenEntry
 
 	mu        sync.Mutex
 	failures  map[string]*failureEntry
@@ -43,7 +87,9 @@ type Verifier struct {
 	nowFunc   func() time.Time
 }
 
-// ParseTokenHashes parses "device:sha256hex,..." into a Verifier.
+// ParseTokenHashes parses "user/role-label:sha256hex,..." into a Verifier.
+//
+// Entries without a user ("phone:...", "vault:...") belong to DefaultUser.
 func ParseTokenHashes(raw string) (*Verifier, error) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -51,8 +97,9 @@ func ParseTokenHashes(raw string) (*Verifier, error) {
 	}
 
 	parts := strings.Split(raw, ",")
-	seen := make(map[string]bool, len(parts))
-	entries := make([]DeviceEntry, 0, len(parts))
+	seen := make(map[Identity]bool, len(parts))
+	seenHash := make(map[[32]byte]Identity, len(parts))
+	entries := make([]tokenEntry, 0, len(parts))
 
 	for _, part := range parts {
 		part = strings.TrimSpace(part)
@@ -61,25 +108,29 @@ func ParseTokenHashes(raw string) (*Verifier, error) {
 		}
 		kv := strings.SplitN(part, ":", 2)
 		if len(kv) != 2 {
-			return nil, fmt.Errorf("malformed TOKEN_HASHES entry %q", part)
+			return nil, fmt.Errorf("malformed TOKEN_HASHES entry, want device:sha256hex")
 		}
-		device := strings.TrimSpace(kv[0])
 		hexHash := strings.TrimSpace(kv[1])
-		if device == "" {
-			return nil, fmt.Errorf("empty device name in TOKEN_HASHES")
+		id, err := parseIdentity(strings.TrimSpace(kv[0]))
+		if err != nil {
+			return nil, fmt.Errorf("TOKEN_HASHES: %w", err)
 		}
-		if seen[device] {
-			return nil, fmt.Errorf("duplicate device %q in TOKEN_HASHES", device)
+		if seen[id] {
+			return nil, fmt.Errorf("duplicate device %q in TOKEN_HASHES", id)
 		}
-		seen[device] = true
+		seen[id] = true
 
 		decoded, err := hex.DecodeString(hexHash)
 		if err != nil || len(decoded) != 32 {
-			return nil, fmt.Errorf("invalid sha256 hex hash for device %q", device)
+			return nil, fmt.Errorf("invalid sha256 hex hash for device %q", id)
 		}
 		var hash [32]byte
 		copy(hash[:], decoded)
-		entries = append(entries, DeviceEntry{Device: device, Hash: hash})
+		if other, ok := seenHash[hash]; ok {
+			return nil, fmt.Errorf("devices %q and %q in TOKEN_HASHES have the same token", other, id)
+		}
+		seenHash[hash] = id
+		entries = append(entries, tokenEntry{identity: id, hash: hash})
 	}
 
 	return &Verifier{
@@ -90,11 +141,11 @@ func ParseTokenHashes(raw string) (*Verifier, error) {
 	}, nil
 }
 
-// GenerateToken creates a 32-byte random base64url token and its "device:sha256hex" config line.
+// GenerateToken creates a 32-byte random base64url token and its "user/role:sha256hex" config line.
 func GenerateToken(device string) (token string, hashLine string, err error) {
-	device = strings.TrimSpace(device)
-	if device == "" || strings.ContainsAny(device, ":,") {
-		return "", "", fmt.Errorf("invalid device name %q", device)
+	id, err := parseIdentity(strings.TrimSpace(device))
+	if err != nil {
+		return "", "", err
 	}
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
@@ -102,25 +153,35 @@ func GenerateToken(device string) (token string, hashLine string, err error) {
 	}
 	token = base64.RawURLEncoding.EncodeToString(buf)
 	sum := sha256.Sum256([]byte(token))
-	hashLine = fmt.Sprintf("%s:%s", device, hex.EncodeToString(sum[:]))
+	hashLine = fmt.Sprintf("%s:%s", id, hex.EncodeToString(sum[:]))
 	return token, hashLine, nil
 }
 
-// Authenticate checks a bearer token in constant time and returns the matched device name.
-func (v *Verifier) Authenticate(token string) (string, bool) {
+// Authenticate checks a bearer token in constant time and returns who it belongs to.
+func (v *Verifier) Authenticate(token string) (Identity, bool) {
 	if token == "" {
-		return "", false
+		return Identity{}, false
 	}
 	sum := sha256.Sum256([]byte(token))
-	var matched string
+	var matched Identity
 	found := false
 	for _, e := range v.entries {
-		if subtle.ConstantTimeCompare(sum[:], e.Hash[:]) == 1 {
-			matched = e.Device
+		if subtle.ConstantTimeCompare(sum[:], e.hash[:]) == 1 {
+			matched = e.identity
 			found = true
 		}
 	}
 	return matched, found
+}
+
+// HasRole reports whether user has a token with role.
+func (v *Verifier) HasRole(user, role string) bool {
+	for _, e := range v.entries {
+		if e.identity.User == user && e.identity.Role == role {
+			return true
+		}
+	}
+	return false
 }
 
 const (
@@ -215,13 +276,13 @@ func ClientIP(r *http.Request) string {
 	return r.RemoteAddr
 }
 
-// ContextWithDevice stores the authenticated device name on ctx.
-func ContextWithDevice(ctx context.Context, device string) context.Context {
-	return context.WithValue(ctx, deviceCtxKey, device)
+// ContextWithIdentity stores the authenticated identity on ctx.
+func ContextWithIdentity(ctx context.Context, id Identity) context.Context {
+	return context.WithValue(ctx, identityCtxKey, id)
 }
 
-// DeviceFromContext retrieves the authenticated device name from ctx.
-func DeviceFromContext(ctx context.Context) (string, bool) {
-	d, ok := ctx.Value(deviceCtxKey).(string)
-	return d, ok
+// IdentityFromContext retrieves the authenticated identity from ctx.
+func IdentityFromContext(ctx context.Context) (Identity, bool) {
+	id, ok := ctx.Value(identityCtxKey).(Identity)
+	return id, ok
 }

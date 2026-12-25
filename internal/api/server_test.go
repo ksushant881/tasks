@@ -199,7 +199,7 @@ func TestSyncValidationLimits(t *testing.T) {
 type panicStore struct{}
 
 func (panicStore) Ping(context.Context) error { return nil }
-func (panicStore) Sync(context.Context, syncmodel.SyncRequest, time.Time) (syncmodel.SyncResponse, error) {
+func (panicStore) Sync(context.Context, string, syncmodel.SyncRequest, time.Time) (syncmodel.SyncResponse, error) {
 	panic("boom")
 }
 
@@ -252,7 +252,7 @@ func TestRequestLogIncludesDeviceAndNeverToken(t *testing.T) {
 	}
 
 	logLine := logBuf.String()
-	if !strings.Contains(logLine, `"device":"phone"`) {
+	if !strings.Contains(logLine, `"device":"u1/phone"`) {
 		t.Fatalf("expected log line to contain device phone, got: %s", logLine)
 	}
 	if strings.Contains(logLine, phoneTok) {

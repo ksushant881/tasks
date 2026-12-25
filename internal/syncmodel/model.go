@@ -14,7 +14,7 @@ type Reminder struct {
 	Rev         int64   `json:"rev"`
 }
 
-// Habit represents a daily habit definition owned by the vault client.
+// Habit represents a daily habit definition owned by the vault or sheet client.
 type Habit struct {
 	ID           string   `json:"id"`
 	Name         string   `json:"name"`

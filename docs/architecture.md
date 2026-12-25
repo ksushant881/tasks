@@ -15,8 +15,8 @@ Laptop sync tool (tasks-vault, Go CLI) ---------------HTTPS---------------------
 ## Data flow & sync protocol
 
 1. Clients generate UUIDv4 IDs locally and record `updated_at` in epoch ms.
-2. Clients call `POST /api/v1/sync` with their last `cursor` as `since` and any locally modified rows (reminders, habit entries, and journal entries). Phone audio uploads use `PUT /api/v1/audio/{audio_id}` (max 10 MiB, 500 MiB total cap).
-3. `tasksd` validates all inputs, checks device permissions (`vault` owns `habits`), and runs one SQLite transaction applying LWW on `updated_at`.
+2. Clients call `POST /api/v1/sync` with their last `cursor` as `since` and any locally modified rows (reminders, habit entries, and journal entries). Phone audio uploads use `PUT /api/v1/audio/{audio_id}` (max 10 MiB, 500 MiB cap per user).
+3. `tasksd` validates all inputs, takes the user and role from the token (`vault` or `sheet` owns `habits`), and runs one SQLite transaction applying LWW on `updated_at`.
 4. Accepted rows receive a monotonic `rev`. The server returns all rows with `rev > since` and the new `cursor`.
 5. `tasks-vault` downloads pending journal audio (`GET /api/v1/audio/{audio_id}`), runs `vibe-server.exe transcribe`, pushes the transcript back, deletes the server audio (`DELETE /api/v1/audio/{audio_id}`), and writes owned blocks in `Journal/YYYY/YYYY-MM-DD.md` and `Journal/Good things YYYY.md`.
 6. Tombstones older than 90 days are purged on startup and daily; clients behind the purge horizon receive `full_resync: true` with all live rows.
@@ -24,6 +24,7 @@ Laptop sync tool (tasks-vault, Go CLI) ---------------HTTPS---------------------
 ## Threat model
 
 - **Stolen phone**: The bearer token is stored in Android Keystore (`flutter_secure_storage`). Revoke the device immediately by removing its `phone:<sha256hex>` entry from `TOKEN_HASHES` and restarting `tasksd`.
+- **Other users of the same server**: The user comes only from the token, and every query and audio path is limited to that user. The server's owner can still read everyone's data.
 - **Leaked token**: Server config stores only SHA-256 hashes, never raw tokens, and request logs omit tokens, titles, and notes. Rotate by generating a new token with `tasksd token <device>` and replacing the hash.
 - **Wrong phone clock**: Incoming `updated_at` values more than 24 hours in the future are clamped to server time so a skewed clock cannot permanently win LWW conflicts.
 - **Replayed request**: Sync is idempotent under LWW—replaying an older payload with the same or lower `updated_at` leaves newer server state untouched.

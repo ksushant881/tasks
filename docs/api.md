@@ -27,15 +27,25 @@ Executes a bidirectional sync in a single SQLite transaction.
 - `journal_entries`: array of journal/good-thing entries (`id`, `kind` = `journal` | `good_thing`, `date`, `created_at`, `text` 0–20,000 chars, `audio_id`, `audio_seconds`, `transcript_status` = `none` | `pending` | `done` | `failed`, `deleted`, `updated_at`, `rev`). Both `phone` and `vault` may write `journal_entries`.
 - Invalid input returns `400 Bad Request` with `{"error":"..."}` and applies nothing.
 
+**Users and roles**
+
+The token decides the user and the role; nothing in the request does. Every request reads and writes only that user's rows.
+
+| Role | May send | Receives | Audio |
+| --- | --- | --- | --- |
+| `phone` | reminders, habit entries, journal | everything | upload |
+| `vault` | everything | everything | download, delete |
+| `sheet` | habits | habits and habit entries (`reminders` and `journal_entries` are empty) | none |
+
 **Authorization rules**
 - Missing or invalid token: `401 Unauthorized`.
 - More than 10 failed auth attempts per minute from the same IP (`CF-Connecting-IP` or remote IP): `429 Too Many Requests` with `Retry-After: 60`.
-- Non-`vault` devices sending a non-empty `habits` array: `403 Forbidden` and nothing applied.
+- A `phone` sending `habits`, or a `sheet` sending anything else than `habits`: `403 Forbidden` and nothing applied.
 
 **Conflict resolution & cursors**
 - Last-writer-wins (LWW) on `updated_at` (epoch ms). Ties keep the stored row.
 - Incoming `updated_at` more than 24 hours in the future is clamped to server time.
-- Accepted rows receive `rev = next global counter`.
+- Accepted rows receive `rev = next global counter`. The counter is shared by all users, so `cursor` can move without new rows.
 - Response returns all rows with `rev > since` (including rows just accepted).
 - Deletes use `deleted: true` tombstones, purged after 90 days. If `since` is older than the purge horizon, the server sets `"full_resync": true` and returns all live rows.
 
@@ -103,6 +113,6 @@ Executes a bidirectional sync in a single SQLite transaction.
 
 ## Audio Handoff Endpoints
 
-- `PUT /api/v1/audio/{audio_id}` (`phone` only): streams up to 10 MiB (`audio/mp4`) to disk. Idempotent (`200 OK`). Returns `507` if the server audio directory reaches 500 MiB, `400` on invalid UUIDv4, `403` for non-`phone` devices, `413` if body exceeds 10 MiB.
-- `GET /api/v1/audio/{audio_id}` (`vault` only): streams the stored `.m4a` file (`404` if missing, `403` for non-`vault`).
+- `PUT /api/v1/audio/{audio_id}` (`phone` only): streams up to 10 MiB (`audio/mp4`) to disk. Idempotent (`200 OK`). Returns `507` if the user's recordings reach 500 MiB, `400` on invalid UUIDv4, `403` for non-`phone` devices and for a user without a `vault` token, `413` if body exceeds 10 MiB.
+- `GET /api/v1/audio/{audio_id}` (`vault` only): streams the stored `.m4a` file (`404` if missing or another user's, `403` for non-`vault`).
 - `DELETE /api/v1/audio/{audio_id}` (`vault` only): deletes the server copy after transcription (`200 OK`).

@@ -21,7 +21,7 @@ import (
 func main() {
 	if len(os.Args) >= 2 && os.Args[1] == "token" {
 		if len(os.Args) != 3 {
-			fmt.Fprintln(os.Stderr, "usage: tasksd token <device>")
+			fmt.Fprintln(os.Stderr, "usage: tasksd token <user>/<role>[-<label>]   (role: phone, vault or sheet)")
 			os.Exit(2)
 		}
 		token, hashLine, err := auth.GenerateToken(os.Args[2])

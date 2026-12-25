@@ -124,7 +124,7 @@ func (s *Store) migrate(ctx context.Context) error {
 	return nil
 }
 
-// PurgeTombstones deletes reminder tombstones older than 90 days and advances purge_horizon_rev.
+// PurgeTombstones deletes every user's reminder tombstones older than 90 days and advances purge_horizon_rev.
 func (s *Store) PurgeTombstones(ctx context.Context, now time.Time) (int64, error) {
 	cutoffMs := now.Add(-tombstoneRetention).UnixMilli()
 
@@ -170,8 +170,9 @@ func (s *Store) PurgeTombstones(ctx context.Context, now time.Time) (int64, erro
 	return purged, nil
 }
 
-// Sync applies incoming changes with last-writer-wins semantics and returns rows newer than since.
-func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Time) (syncmodel.SyncResponse, error) {
+// Sync applies incoming changes of one user with last-writer-wins semantics and returns
+// that user's rows newer than since. user must come from the token, never from the request.
+func (s *Store) Sync(ctx context.Context, user string, req syncmodel.SyncRequest, now time.Time) (syncmodel.SyncResponse, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return syncmodel.SyncResponse{}, fmt.Errorf("begin sync tx: %w", err)
@@ -209,7 +210,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 	for _, r := range req.Reminders {
 		r.UpdatedAt = clampTime(r.UpdatedAt)
 		var existingUpdatedAt int64
-		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM reminders WHERE id = ?`, r.ID).Scan(&existingUpdatedAt)
+		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM reminders WHERE user_id = ? AND id = ?`, user, r.ID).Scan(&existingUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return syncmodel.SyncResponse{}, fmt.Errorf("select reminder %s: %w", r.ID, err)
 		}
@@ -217,9 +218,9 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 			delete(lostReminders, r.ID)
 			rev++
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO reminders (id, title, notes, due_date, remind_time, completed_at, someday, deleted, updated_at, rev)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-				ON CONFLICT(id) DO UPDATE SET
+				INSERT INTO reminders (user_id, id, title, notes, due_date, remind_time, completed_at, someday, deleted, updated_at, rev)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT(user_id, id) DO UPDATE SET
 					title = excluded.title,
 					notes = excluded.notes,
 					due_date = excluded.due_date,
@@ -229,7 +230,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 					deleted = excluded.deleted,
 					updated_at = excluded.updated_at,
 					rev = excluded.rev
-			`, r.ID, r.Title, r.Notes, r.DueDate, r.RemindTime, r.CompletedAt, boolToInt(r.Someday), boolToInt(r.Deleted), r.UpdatedAt, rev); err != nil {
+			`, user, r.ID, r.Title, r.Notes, r.DueDate, r.RemindTime, r.CompletedAt, boolToInt(r.Someday), boolToInt(r.Deleted), r.UpdatedAt, rev); err != nil {
 				return syncmodel.SyncResponse{}, fmt.Errorf("upsert reminder %s: %w", r.ID, err)
 			}
 		} else {
@@ -240,7 +241,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 	for _, h := range req.Habits {
 		h.UpdatedAt = clampTime(h.UpdatedAt)
 		var existingUpdatedAt int64
-		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM habits WHERE id = ?`, h.ID).Scan(&existingUpdatedAt)
+		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM habits WHERE user_id = ? AND id = ?`, user, h.ID).Scan(&existingUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return syncmodel.SyncResponse{}, fmt.Errorf("select habit %s: %w", h.ID, err)
 		}
@@ -252,9 +253,9 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 				return syncmodel.SyncResponse{}, fmt.Errorf("marshal skip_weekdays: %w", err)
 			}
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO habits (id, name, kind, position, skip_weekdays, active, updated_at, rev)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-				ON CONFLICT(id) DO UPDATE SET
+				INSERT INTO habits (user_id, id, name, kind, position, skip_weekdays, active, updated_at, rev)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT(user_id, id) DO UPDATE SET
 					name = excluded.name,
 					kind = excluded.kind,
 					position = excluded.position,
@@ -262,7 +263,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 					active = excluded.active,
 					updated_at = excluded.updated_at,
 					rev = excluded.rev
-			`, h.ID, h.Name, h.Kind, h.Position, string(skipJSON), boolToInt(h.Active), h.UpdatedAt, rev); err != nil {
+			`, user, h.ID, h.Name, h.Kind, h.Position, string(skipJSON), boolToInt(h.Active), h.UpdatedAt, rev); err != nil {
 				return syncmodel.SyncResponse{}, fmt.Errorf("upsert habit %s: %w", h.ID, err)
 			}
 		} else {
@@ -274,8 +275,8 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 		e.UpdatedAt = clampTime(e.UpdatedAt)
 		var existingUpdatedAt int64
 		err := tx.QueryRowContext(ctx,
-			`SELECT updated_at FROM habit_entries WHERE date = ? AND habit_id = ?`,
-			e.Date, e.HabitID,
+			`SELECT updated_at FROM habit_entries WHERE user_id = ? AND date = ? AND habit_id = ?`,
+			user, e.Date, e.HabitID,
 		).Scan(&existingUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return syncmodel.SyncResponse{}, fmt.Errorf("select habit_entry %s/%s: %w", e.Date, e.HabitID, err)
@@ -285,13 +286,13 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 			delete(lostEntries, key)
 			rev++
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO habit_entries (date, habit_id, value, updated_at, rev)
-				VALUES (?, ?, ?, ?, ?)
-				ON CONFLICT(date, habit_id) DO UPDATE SET
+				INSERT INTO habit_entries (user_id, date, habit_id, value, updated_at, rev)
+				VALUES (?, ?, ?, ?, ?, ?)
+				ON CONFLICT(user_id, date, habit_id) DO UPDATE SET
 					value = excluded.value,
 					updated_at = excluded.updated_at,
 					rev = excluded.rev
-			`, e.Date, e.HabitID, e.Value, e.UpdatedAt, rev); err != nil {
+			`, user, e.Date, e.HabitID, e.Value, e.UpdatedAt, rev); err != nil {
 				return syncmodel.SyncResponse{}, fmt.Errorf("upsert habit_entry %s/%s: %w", e.Date, e.HabitID, err)
 			}
 		} else {
@@ -302,7 +303,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 	for _, j := range req.JournalEntries {
 		j.UpdatedAt = clampTime(j.UpdatedAt)
 		var existingUpdatedAt int64
-		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM journal_entries WHERE id = ?`, j.ID).Scan(&existingUpdatedAt)
+		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM journal_entries WHERE user_id = ? AND id = ?`, user, j.ID).Scan(&existingUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return syncmodel.SyncResponse{}, fmt.Errorf("select journal_entry %s: %w", j.ID, err)
 		}
@@ -310,9 +311,9 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 			delete(lostJournal, j.ID)
 			rev++
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO journal_entries (id, kind, date, created_at, text, audio_id, audio_seconds, transcript_status, deleted, updated_at, rev)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-				ON CONFLICT(id) DO UPDATE SET
+				INSERT INTO journal_entries (user_id, id, kind, date, created_at, text, audio_id, audio_seconds, transcript_status, deleted, updated_at, rev)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				ON CONFLICT(user_id, id) DO UPDATE SET
 					kind = excluded.kind,
 					date = excluded.date,
 					created_at = excluded.created_at,
@@ -323,7 +324,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 					deleted = excluded.deleted,
 					updated_at = excluded.updated_at,
 					rev = excluded.rev
-			`, j.ID, j.Kind, j.Date, j.CreatedAt, j.Text, j.AudioID, j.AudioSeconds, j.TranscriptStatus, boolToInt(j.Deleted), j.UpdatedAt, rev); err != nil {
+			`, user, j.ID, j.Kind, j.Date, j.CreatedAt, j.Text, j.AudioID, j.AudioSeconds, j.TranscriptStatus, boolToInt(j.Deleted), j.UpdatedAt, rev); err != nil {
 				return syncmodel.SyncResponse{}, fmt.Errorf("upsert journal_entry %s: %w", j.ID, err)
 			}
 		} else {
@@ -339,7 +340,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 
 	fullResync := purgeHorizonRev > 0 && req.Since < purgeHorizonRev
 
-	reminders, err := queryReminders(ctx, tx, req.Since, fullResync)
+	reminders, err := queryReminders(ctx, tx, user, req.Since, fullResync)
 	if err != nil {
 		return syncmodel.SyncResponse{}, err
 	}
@@ -352,7 +353,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 			if seen[id] {
 				continue
 			}
-			r, err := queryReminderByID(ctx, tx, id)
+			r, err := queryReminderByID(ctx, tx, user, id)
 			if err != nil {
 				return syncmodel.SyncResponse{}, err
 			}
@@ -361,7 +362,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 		sort.Slice(reminders, func(i, j int) bool { return reminders[i].Rev < reminders[j].Rev })
 	}
 
-	habits, err := queryHabits(ctx, tx, req.Since, fullResync)
+	habits, err := queryHabits(ctx, tx, user, req.Since, fullResync)
 	if err != nil {
 		return syncmodel.SyncResponse{}, err
 	}
@@ -374,7 +375,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 			if seen[id] {
 				continue
 			}
-			h, err := queryHabitByID(ctx, tx, id)
+			h, err := queryHabitByID(ctx, tx, user, id)
 			if err != nil {
 				return syncmodel.SyncResponse{}, err
 			}
@@ -383,7 +384,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 		sort.Slice(habits, func(i, j int) bool { return habits[i].Rev < habits[j].Rev })
 	}
 
-	entries, err := queryHabitEntries(ctx, tx, req.Since, fullResync)
+	entries, err := queryHabitEntries(ctx, tx, user, req.Since, fullResync)
 	if err != nil {
 		return syncmodel.SyncResponse{}, err
 	}
@@ -396,7 +397,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 			if seen[k] {
 				continue
 			}
-			e, err := queryHabitEntryByKey(ctx, tx, k.date, k.habitID)
+			e, err := queryHabitEntryByKey(ctx, tx, user, k.date, k.habitID)
 			if err != nil {
 				return syncmodel.SyncResponse{}, err
 			}
@@ -405,7 +406,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 		sort.Slice(entries, func(i, j int) bool { return entries[i].Rev < entries[j].Rev })
 	}
 
-	journalEntries, err := queryJournalEntries(ctx, tx, req.Since, fullResync)
+	journalEntries, err := queryJournalEntries(ctx, tx, user, req.Since, fullResync)
 	if err != nil {
 		return syncmodel.SyncResponse{}, err
 	}
@@ -418,7 +419,7 @@ func (s *Store) Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Ti
 			if seen[id] {
 				continue
 			}
-			j, err := queryJournalEntryByID(ctx, tx, id)
+			j, err := queryJournalEntryByID(ctx, tx, user, id)
 			if err != nil {
 				return syncmodel.SyncResponse{}, err
 			}
@@ -449,13 +450,13 @@ func readMeta(ctx context.Context, tx *sql.Tx, key string) (int64, error) {
 	return val, nil
 }
 
-func queryReminders(ctx context.Context, tx *sql.Tx, since int64, fullResync bool) ([]syncmodel.Reminder, error) {
+func queryReminders(ctx context.Context, tx *sql.Tx, user string, since int64, fullResync bool) ([]syncmodel.Reminder, error) {
 	query := `SELECT id, title, notes, due_date, remind_time, completed_at, someday, deleted, updated_at, rev
-		FROM reminders WHERE rev > ? ORDER BY rev ASC`
-	var args []any
+		FROM reminders WHERE user_id = ? AND rev > ? ORDER BY rev ASC`
+	args := []any{user}
 	if fullResync {
 		query = `SELECT id, title, notes, due_date, remind_time, completed_at, someday, deleted, updated_at, rev
-			FROM reminders WHERE deleted = 0 ORDER BY rev ASC`
+			FROM reminders WHERE user_id = ? AND deleted = 0 ORDER BY rev ASC`
 	} else {
 		args = append(args, since)
 	}
@@ -494,13 +495,13 @@ func queryReminders(ctx context.Context, tx *sql.Tx, since int64, fullResync boo
 	return out, rows.Err()
 }
 
-func queryHabits(ctx context.Context, tx *sql.Tx, since int64, fullResync bool) ([]syncmodel.Habit, error) {
+func queryHabits(ctx context.Context, tx *sql.Tx, user string, since int64, fullResync bool) ([]syncmodel.Habit, error) {
 	query := `SELECT id, name, kind, position, skip_weekdays, active, updated_at, rev
-		FROM habits WHERE rev > ? ORDER BY rev ASC`
-	var args []any
+		FROM habits WHERE user_id = ? AND rev > ? ORDER BY rev ASC`
+	args := []any{user}
 	if fullResync {
 		query = `SELECT id, name, kind, position, skip_weekdays, active, updated_at, rev
-			FROM habits ORDER BY rev ASC`
+			FROM habits WHERE user_id = ? ORDER BY rev ASC`
 	} else {
 		args = append(args, since)
 	}
@@ -529,13 +530,13 @@ func queryHabits(ctx context.Context, tx *sql.Tx, since int64, fullResync bool) 
 	return out, rows.Err()
 }
 
-func queryHabitEntries(ctx context.Context, tx *sql.Tx, since int64, fullResync bool) ([]syncmodel.HabitEntry, error) {
+func queryHabitEntries(ctx context.Context, tx *sql.Tx, user string, since int64, fullResync bool) ([]syncmodel.HabitEntry, error) {
 	query := `SELECT date, habit_id, value, updated_at, rev
-		FROM habit_entries WHERE rev > ? ORDER BY rev ASC`
-	var args []any
+		FROM habit_entries WHERE user_id = ? AND rev > ? ORDER BY rev ASC`
+	args := []any{user}
 	if fullResync {
 		query = `SELECT date, habit_id, value, updated_at, rev
-			FROM habit_entries ORDER BY rev ASC`
+			FROM habit_entries WHERE user_id = ? ORDER BY rev ASC`
 	} else {
 		args = append(args, since)
 	}
@@ -557,14 +558,14 @@ func queryHabitEntries(ctx context.Context, tx *sql.Tx, since int64, fullResync 
 	return out, rows.Err()
 }
 
-func queryReminderByID(ctx context.Context, tx *sql.Tx, id string) (syncmodel.Reminder, error) {
+func queryReminderByID(ctx context.Context, tx *sql.Tx, user, id string) (syncmodel.Reminder, error) {
 	var r syncmodel.Reminder
 	var dueDate, remindTime sql.NullString
 	var completedAt sql.NullInt64
 	var someday, deleted int
 	err := tx.QueryRowContext(ctx,
-		`SELECT id, title, notes, due_date, remind_time, completed_at, someday, deleted, updated_at, rev FROM reminders WHERE id = ?`,
-		id,
+		`SELECT id, title, notes, due_date, remind_time, completed_at, someday, deleted, updated_at, rev FROM reminders WHERE user_id = ? AND id = ?`,
+		user, id,
 	).Scan(&r.ID, &r.Title, &r.Notes, &dueDate, &remindTime, &completedAt, &someday, &deleted, &r.UpdatedAt, &r.Rev)
 	if err != nil {
 		return syncmodel.Reminder{}, fmt.Errorf("query reminder %s: %w", id, err)
@@ -586,13 +587,13 @@ func queryReminderByID(ctx context.Context, tx *sql.Tx, id string) (syncmodel.Re
 	return r, nil
 }
 
-func queryHabitByID(ctx context.Context, tx *sql.Tx, id string) (syncmodel.Habit, error) {
+func queryHabitByID(ctx context.Context, tx *sql.Tx, user, id string) (syncmodel.Habit, error) {
 	var h syncmodel.Habit
 	var skipJSON string
 	var active int
 	err := tx.QueryRowContext(ctx,
-		`SELECT id, name, kind, position, skip_weekdays, active, updated_at, rev FROM habits WHERE id = ?`,
-		id,
+		`SELECT id, name, kind, position, skip_weekdays, active, updated_at, rev FROM habits WHERE user_id = ? AND id = ?`,
+		user, id,
 	).Scan(&h.ID, &h.Name, &h.Kind, &h.Position, &skipJSON, &active, &h.UpdatedAt, &h.Rev)
 	if err != nil {
 		return syncmodel.Habit{}, fmt.Errorf("query habit %s: %w", id, err)
@@ -605,11 +606,11 @@ func queryHabitByID(ctx context.Context, tx *sql.Tx, id string) (syncmodel.Habit
 	return h, nil
 }
 
-func queryHabitEntryByKey(ctx context.Context, tx *sql.Tx, date, habitID string) (syncmodel.HabitEntry, error) {
+func queryHabitEntryByKey(ctx context.Context, tx *sql.Tx, user, date, habitID string) (syncmodel.HabitEntry, error) {
 	var e syncmodel.HabitEntry
 	err := tx.QueryRowContext(ctx,
-		`SELECT date, habit_id, value, updated_at, rev FROM habit_entries WHERE date = ? AND habit_id = ?`,
-		date, habitID,
+		`SELECT date, habit_id, value, updated_at, rev FROM habit_entries WHERE user_id = ? AND date = ? AND habit_id = ?`,
+		user, date, habitID,
 	).Scan(&e.Date, &e.HabitID, &e.Value, &e.UpdatedAt, &e.Rev)
 	if err != nil {
 		return syncmodel.HabitEntry{}, fmt.Errorf("query habit_entry %s/%s: %w", date, habitID, err)
@@ -617,13 +618,13 @@ func queryHabitEntryByKey(ctx context.Context, tx *sql.Tx, date, habitID string)
 	return e, nil
 }
 
-func queryJournalEntries(ctx context.Context, tx *sql.Tx, since int64, fullResync bool) ([]syncmodel.JournalEntry, error) {
+func queryJournalEntries(ctx context.Context, tx *sql.Tx, user string, since int64, fullResync bool) ([]syncmodel.JournalEntry, error) {
 	query := `SELECT id, kind, date, created_at, text, audio_id, audio_seconds, transcript_status, deleted, updated_at, rev
-		FROM journal_entries WHERE rev > ? ORDER BY rev ASC`
-	var args []any
+		FROM journal_entries WHERE user_id = ? AND rev > ? ORDER BY rev ASC`
+	args := []any{user}
 	if fullResync {
 		query = `SELECT id, kind, date, created_at, text, audio_id, audio_seconds, transcript_status, deleted, updated_at, rev
-			FROM journal_entries WHERE deleted = 0 ORDER BY rev ASC`
+			FROM journal_entries WHERE user_id = ? AND deleted = 0 ORDER BY rev ASC`
 	} else {
 		args = append(args, since)
 	}
@@ -644,11 +645,11 @@ func queryJournalEntries(ctx context.Context, tx *sql.Tx, since int64, fullResyn
 	return out, rows.Err()
 }
 
-func queryJournalEntryByID(ctx context.Context, tx *sql.Tx, id string) (syncmodel.JournalEntry, error) {
+func queryJournalEntryByID(ctx context.Context, tx *sql.Tx, user, id string) (syncmodel.JournalEntry, error) {
 	row := tx.QueryRowContext(ctx,
 		`SELECT id, kind, date, created_at, text, audio_id, audio_seconds, transcript_status, deleted, updated_at, rev
-		FROM journal_entries WHERE id = ?`,
-		id,
+		FROM journal_entries WHERE user_id = ? AND id = ?`,
+		user, id,
 	)
 	return scanJournalEntry(row)
 }

@@ -20,7 +20,7 @@ import (
 const (
 	maxBodyBytes     = 1 << 20   // 1 MiB
 	maxAudioBytes    = 10 << 20  // 10 MiB
-	maxAudioDirBytes = 500 << 20 // 500 MiB
+	maxAudioDirBytes = 500 << 20 // 500 MiB per user
 )
 
 // audioTransferTimeout replaces the server-wide read and write timeouts for
@@ -32,13 +32,13 @@ type apiCtxKey int
 const deviceHolderKey apiCtxKey = 1
 
 type deviceHolder struct {
-	name string
+	identity auth.Identity
 }
 
 // SyncStore defines the persistence operations required by the HTTP handlers.
 type SyncStore interface {
 	Ping(ctx context.Context) error
-	Sync(ctx context.Context, req syncmodel.SyncRequest, now time.Time) (syncmodel.SyncResponse, error)
+	Sync(ctx context.Context, user string, req syncmodel.SyncRequest, now time.Time) (syncmodel.SyncResponse, error)
 }
 
 // Server wraps the HTTP router, store, auth verifier, and logger.
@@ -92,7 +92,7 @@ func (s *Server) handleHealthz(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
-	device, _ := auth.DeviceFromContext(r.Context())
+	id, _ := auth.IdentityFromContext(r.Context())
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 	var req syncmodel.SyncRequest
@@ -116,25 +116,38 @@ func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if len(req.Habits) > 0 && device != "vault" {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only vault device may modify habits"})
+	if len(req.Habits) > 0 && id.Role != auth.RoleVault && id.Role != auth.RoleSheet {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only a vault or sheet device may modify habits"})
+		return
+	}
+	if id.Role == auth.RoleSheet && len(req.Reminders)+len(req.HabitEntries)+len(req.JournalEntries) > 0 {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "a sheet device may only modify habits"})
 		return
 	}
 
-	resp, err := s.store.Sync(r.Context(), req, s.nowFunc())
+	resp, err := s.store.Sync(r.Context(), id.User, req, s.nowFunc())
 	if err != nil {
-		s.logger.Error("sync failed", slog.String("device", device), slog.String("error", err.Error()))
+		s.logger.Error("sync failed", slog.String("device", id.String()), slog.String("error", err.Error()))
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal server error"})
 		return
+	}
+
+	if id.Role == auth.RoleSheet {
+		resp.Reminders = []syncmodel.Reminder{}
+		resp.JournalEntries = []syncmodel.JournalEntry{}
 	}
 
 	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleAudioPut(w http.ResponseWriter, r *http.Request) {
-	device, _ := auth.DeviceFromContext(r.Context())
-	if device != "phone" {
+	id, _ := auth.IdentityFromContext(r.Context())
+	if id.Role != auth.RolePhone {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only phone device may upload audio"})
+		return
+	}
+	if !s.verifier.HasRole(id.User, auth.RoleVault) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "no vault device to transcribe audio"})
 		return
 	}
 	audioID := r.PathValue("audio_id")
@@ -145,11 +158,12 @@ func (s *Server) handleAudioPut(w http.ResponseWriter, r *http.Request) {
 
 	extendAudioDeadlines(w)
 
-	if err := os.MkdirAll(s.audioDir, 0o750); err != nil {
+	audioDir := s.audioDirFor(id.User)
+	if err := os.MkdirAll(audioDir, 0o750); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "audio storage unavailable"})
 		return
 	}
-	targetPath := filepath.Join(s.audioDir, audioID+".m4a")
+	targetPath := filepath.Join(s.audioDirFor(id.User), audioID+".m4a")
 
 	// The lock covers only the existence and size checks and the final rename,
 	// never the body copy, so one slow upload does not block the others.
@@ -159,7 +173,7 @@ func (s *Server) handleAudioPut(w http.ResponseWriter, r *http.Request) {
 	var totalSize int64
 	var sizeErr error
 	if !exists {
-		totalSize, sizeErr = dirSizeBytes(s.audioDir)
+		totalSize, sizeErr = dirSizeBytes(audioDir)
 	}
 	s.audioMu.Unlock()
 
@@ -184,7 +198,7 @@ func (s *Server) handleAudioPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tmp, err := os.CreateTemp(s.audioDir, ".upload-*.tmp")
+	tmp, err := os.CreateTemp(audioDir, ".upload-*.tmp")
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "audio storage unavailable"})
 		return
@@ -228,6 +242,15 @@ func (s *Server) handleAudioPut(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
+// audioDirFor returns the folder of one user's recordings. DefaultUser keeps the
+// top folder, where recordings from before users existed are.
+func (s *Server) audioDirFor(user string) string {
+	if user == auth.DefaultUser {
+		return s.audioDir
+	}
+	return filepath.Join(s.audioDir, user)
+}
+
 // extendAudioDeadlines lifts the server-wide read and write timeouts for one
 // audio request. Errors are ignored: test recorders do not support deadlines.
 func extendAudioDeadlines(w http.ResponseWriter) {
@@ -238,8 +261,8 @@ func extendAudioDeadlines(w http.ResponseWriter) {
 }
 
 func (s *Server) handleAudioGet(w http.ResponseWriter, r *http.Request) {
-	device, _ := auth.DeviceFromContext(r.Context())
-	if device != "vault" {
+	id, _ := auth.IdentityFromContext(r.Context())
+	if id.Role != auth.RoleVault {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only vault device may download audio"})
 		return
 	}
@@ -248,7 +271,7 @@ func (s *Server) handleAudioGet(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid audio_id"})
 		return
 	}
-	targetPath := filepath.Join(s.audioDir, audioID+".m4a")
+	targetPath := filepath.Join(s.audioDirFor(id.User), audioID+".m4a")
 	f, err := os.Open(targetPath)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -267,8 +290,8 @@ func (s *Server) handleAudioGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAudioDelete(w http.ResponseWriter, r *http.Request) {
-	device, _ := auth.DeviceFromContext(r.Context())
-	if device != "vault" {
+	id, _ := auth.IdentityFromContext(r.Context())
+	if id.Role != auth.RoleVault {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "only vault device may delete audio"})
 		return
 	}
@@ -277,7 +300,7 @@ func (s *Server) handleAudioDelete(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid audio_id"})
 		return
 	}
-	targetPath := filepath.Join(s.audioDir, audioID+".m4a")
+	targetPath := filepath.Join(s.audioDirFor(id.User), audioID+".m4a")
 	if err := os.Remove(targetPath); err != nil && !os.IsNotExist(err) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "audio delete failed"})
 		return
@@ -320,7 +343,7 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 			return
 		}
 		token := strings.TrimPrefix(header, prefix)
-		device, ok := s.verifier.Authenticate(token)
+		id, ok := s.verifier.Authenticate(token)
 		if !ok {
 			s.verifier.RecordFailure(ip)
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
@@ -328,9 +351,9 @@ func (s *Server) requireAuth(next http.Handler) http.Handler {
 		}
 
 		if holder, ok := r.Context().Value(deviceHolderKey).(*deviceHolder); ok && holder != nil {
-			holder.name = device
+			holder.identity = id
 		}
-		ctx := auth.ContextWithDevice(r.Context(), device)
+		ctx := auth.ContextWithIdentity(r.Context(), id)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
@@ -408,7 +431,7 @@ func (s *Server) logMiddleware(next http.Handler) http.Handler {
 			slog.String("path", r.URL.Path),
 			slog.Int("status", rec.status),
 			slog.Int64("ms", time.Since(start).Milliseconds()),
-			slog.String("device", holder.name),
+			slog.String("device", holder.identity.String()),
 		)
 	})
 }

@@ -45,8 +45,8 @@ func TestMigrationsIdempotent(t *testing.T) {
 	if err := st2.db.QueryRow("PRAGMA user_version;").Scan(&version); err != nil {
 		t.Fatalf("read user_version: %v", err)
 	}
-	if version != 3 {
-		t.Fatalf("expected user_version 3, got %d", version)
+	if version != 4 {
+		t.Fatalf("expected user_version 4, got %d", version)
 	}
 }
 
@@ -57,7 +57,7 @@ func TestReminderRoundTrip(t *testing.T) {
 	id := "11111111-1111-4111-8111-111111111111"
 
 	// Create
-	resp, err := st.Sync(ctx, syncmodel.SyncRequest{
+	resp, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Since:  0,
 		Device: "phone",
 		Reminders: []syncmodel.Reminder{{
@@ -76,7 +76,7 @@ func TestReminderRoundTrip(t *testing.T) {
 
 	// Update + complete
 	doneAt := now.Add(time.Minute).UnixMilli()
-	resp, err = st.Sync(ctx, syncmodel.SyncRequest{
+	resp, err = st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Since:  resp.Cursor,
 		Device: "phone",
 		Reminders: []syncmodel.Reminder{{
@@ -96,7 +96,7 @@ func TestReminderRoundTrip(t *testing.T) {
 
 	// Delete (tombstone)
 	delAt := now.Add(2 * time.Minute).UnixMilli()
-	resp, err = st.Sync(ctx, syncmodel.SyncRequest{
+	resp, err = st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Since:  resp.Cursor,
 		Device: "phone",
 		Reminders: []syncmodel.Reminder{{
@@ -124,7 +124,7 @@ func TestLastWriterWins(t *testing.T) {
 	t050 := now.Add(-10 * time.Second).UnixMilli()
 
 	// Initial write at t100
-	if _, err := st.Sync(ctx, syncmodel.SyncRequest{
+	if _, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Device: "phone",
 		Reminders: []syncmodel.Reminder{{
 			ID: id, Title: "v1", UpdatedAt: t100,
@@ -134,7 +134,7 @@ func TestLastWriterWins(t *testing.T) {
 	}
 
 	// Tie (t100) keeps stored row
-	resp, err := st.Sync(ctx, syncmodel.SyncRequest{
+	resp, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Since:  0,
 		Device: "vault",
 		Reminders: []syncmodel.Reminder{{
@@ -149,7 +149,7 @@ func TestLastWriterWins(t *testing.T) {
 	}
 
 	// Older (t050) loses
-	resp, err = st.Sync(ctx, syncmodel.SyncRequest{
+	resp, err = st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Since:  0,
 		Device: "vault",
 		Reminders: []syncmodel.Reminder{{
@@ -164,7 +164,7 @@ func TestLastWriterWins(t *testing.T) {
 	}
 
 	// Newer (t200) wins
-	resp, err = st.Sync(ctx, syncmodel.SyncRequest{
+	resp, err = st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Since:  1,
 		Device: "vault",
 		Reminders: []syncmodel.Reminder{{
@@ -186,7 +186,7 @@ func TestClockClamp(t *testing.T) {
 	farFuture := now.Add(48 * time.Hour).UnixMilli()
 	id := "33333333-3333-4333-8333-333333333333"
 
-	resp, err := st.Sync(ctx, syncmodel.SyncRequest{
+	resp, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Device: "phone",
 		Reminders: []syncmodel.Reminder{{
 			ID: id, Title: "Future item", UpdatedAt: farFuture,
@@ -208,7 +208,7 @@ func TestCursorPagination(t *testing.T) {
 	id1 := "44444444-4444-4444-8444-444444444444"
 	id2 := "55555555-5555-4555-8555-555555555555"
 
-	r1, err := st.Sync(ctx, syncmodel.SyncRequest{
+	r1, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Device: "phone",
 		Reminders: []syncmodel.Reminder{{
 			ID: id1, Title: "First", UpdatedAt: now.UnixMilli(),
@@ -218,7 +218,7 @@ func TestCursorPagination(t *testing.T) {
 		t.Fatalf("sync 1: %v", err)
 	}
 
-	r2, err := st.Sync(ctx, syncmodel.SyncRequest{
+	r2, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Since:  r1.Cursor,
 		Device: "phone",
 		Reminders: []syncmodel.Reminder{{
@@ -242,7 +242,7 @@ func TestTombstonePurgeAndFullResync(t *testing.T) {
 	liveID := "77777777-7777-4777-8777-777777777777"
 
 	// Create old deleted reminder at base
-	r1, err := st.Sync(ctx, syncmodel.SyncRequest{
+	r1, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Device: "phone",
 		Reminders: []syncmodel.Reminder{{
 			ID: deletedID, Title: "Old deleted", Deleted: true, UpdatedAt: base.UnixMilli(),
@@ -254,7 +254,7 @@ func TestTombstonePurgeAndFullResync(t *testing.T) {
 
 	// Create live reminder 100 days later
 	later := base.Add(100 * 24 * time.Hour)
-	r2, err := st.Sync(ctx, syncmodel.SyncRequest{
+	r2, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Since:  r1.Cursor,
 		Device: "phone",
 		Reminders: []syncmodel.Reminder{{
@@ -274,7 +274,7 @@ func TestTombstonePurgeAndFullResync(t *testing.T) {
 	}
 
 	// Client with since=0 (before purge horizon rev=1) gets full_resync=true and only live rows.
-	res, err := st.Sync(ctx, syncmodel.SyncRequest{
+	res, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Since:  0,
 		Device: "phone",
 	}, later)
@@ -289,7 +289,7 @@ func TestTombstonePurgeAndFullResync(t *testing.T) {
 	}
 
 	// Client already past purge horizon (since=r2.Cursor) does not get full_resync.
-	res2, err := st.Sync(ctx, syncmodel.SyncRequest{
+	res2, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Since:  r2.Cursor,
 		Device: "phone",
 	}, later)
@@ -308,7 +308,7 @@ func TestLosingWriteReturned(t *testing.T) {
 	remID := "88888888-8888-4888-8888-888888888888"
 
 	// Initial write at updated_at=2000
-	r1, err := st.Sync(ctx, syncmodel.SyncRequest{
+	r1, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Device: "phone",
 		Reminders: []syncmodel.Reminder{{
 			ID: remID, Title: "Server wins", UpdatedAt: 2000,
@@ -325,7 +325,7 @@ func TestLosingWriteReturned(t *testing.T) {
 	}
 
 	// Losing write (older updated_at=1000) with since=r1.Cursor must return stored rows.
-	r2, err := st.Sync(ctx, syncmodel.SyncRequest{
+	r2, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Since:  r1.Cursor,
 		Device: "vault",
 		Reminders: []syncmodel.Reminder{
@@ -384,7 +384,7 @@ func TestReminderSomedayRoundTripAndLWW(t *testing.T) {
 	now := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
 	remID := "99999999-9999-4999-8999-999999999999"
 
-	r1, err := st.Sync(ctx, syncmodel.SyncRequest{
+	r1, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Device: "phone",
 		Reminders: []syncmodel.Reminder{{
 			ID: remID, Title: "Learn piano", Someday: true, UpdatedAt: 1000,
@@ -398,7 +398,7 @@ func TestReminderSomedayRoundTripAndLWW(t *testing.T) {
 	}
 
 	// Older update trying to clear someday loses.
-	r2, err := st.Sync(ctx, syncmodel.SyncRequest{
+	r2, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Since:  r1.Cursor,
 		Device: "vault",
 		Reminders: []syncmodel.Reminder{{
@@ -413,7 +413,7 @@ func TestReminderSomedayRoundTripAndLWW(t *testing.T) {
 	}
 
 	// Newer update clears someday.
-	r3, err := st.Sync(ctx, syncmodel.SyncRequest{
+	r3, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Since:  r2.Cursor,
 		Device: "phone",
 		Reminders: []syncmodel.Reminder{{
@@ -436,7 +436,7 @@ func TestJournalEntryRoundTripAndLWW(t *testing.T) {
 	aID := "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 	secs := 12
 
-	r1, err := st.Sync(ctx, syncmodel.SyncRequest{
+	r1, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Device: "phone",
 		JournalEntries: []syncmodel.JournalEntry{{
 			ID:               jID,
@@ -457,7 +457,7 @@ func TestJournalEntryRoundTripAndLWW(t *testing.T) {
 	}
 
 	// Vault writes transcript back with newer updated_at.
-	r2, err := st.Sync(ctx, syncmodel.SyncRequest{
+	r2, err := st.Sync(ctx, "u1", syncmodel.SyncRequest{
 		Since:  r1.Cursor,
 		Device: "vault",
 		JournalEntries: []syncmodel.JournalEntry{{

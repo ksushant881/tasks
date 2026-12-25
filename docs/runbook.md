@@ -5,10 +5,12 @@
 Run on a trusted machine using the `tasksd` binary:
 
 ```sh
-tasksd token phone
+tasksd token u1/phone
 ```
 
-Output prints `TOKEN=<raw-token>` (shown once) and `TOKEN_HASH=phone:<sha256hex>`. Add `TOKEN_HASH` to the `TOKEN_HASHES` environment variable (comma-separated across devices) and pass `TOKEN` to the client.
+The name is `<user>/<role>` or `<user>/<role>-<label>` (role `phone`, `vault` or `sheet`; a label tells two phones apart). Names without a user, such as `phone`, mean user `u1`.
+
+Output prints `TOKEN=<raw-token>` (shown once) and `TOKEN_HASH=u1/phone:<sha256hex>`. Add `TOKEN_HASH` to the `TOKEN_HASHES` environment variable (comma-separated across devices) and pass `TOKEN` to the client.
 
 ## Rotate or revoke a token
 
@@ -16,6 +18,26 @@ Output prints `TOKEN=<raw-token>` (shown once) and `TOKEN_HASH=phone:<sha256hex>
 2. Update the `TOKEN_HASHES` secret in the deployment environment (or remove the compromised device entry to revoke it immediately).
 3. Restart `tasksd` so the new environment takes effect.
 4. Update the token on the active client device.
+
+## Add a person
+
+1. Pick the next free user id (`u2`, `u3`, ...). Keep who is who outside this repository.
+2. Create one token per device, for example `tasksd token u2/phone` and `tasksd token u2/sheet`.
+3. Add the `TOKEN_HASH` values to `TOKEN_HASHES` and restart `tasksd`.
+4. On the phone, enter the server URL and the `phone` token in **Settings**. Without a laptop running `tasks-vault`, switch **Voice notes** off there: nothing would transcribe a recording.
+
+## Remove a phone
+
+Remove its entry (for example `u1/phone-old:...`) from `TOKEN_HASHES` and restart `tasksd`. The other devices of that person keep working.
+
+## Upgrade to multi-user (migration 004)
+
+1. Check that every name in `TOKEN_HASHES` is `phone`, `vault`, or the new form. Any other name stops the server at start.
+2. Stop `tasksd` and copy `tasks.db`, `tasks.db-wal` and `tasks.db-shm` (those that exist) to a safe place. The previous image can't read the new schema, so this backup is the only way back.
+3. Start the new image. The migration runs at start and either finishes or changes nothing. Existing data and the old tokens belong to user `u1`.
+4. Check `GET /healthz`, then sync the phone and the laptop once. Both continue from their cursor, without a full resync.
+
+To roll back, stop `tasksd`, put the backup in place, and start the old image. Changes made after the upgrade are then only on the devices; see **Restore from the phone**.
 
 ## Deploy by tag
 
@@ -45,4 +67,4 @@ If the server database is lost or corrupted:
 - Downloaded audio is stored under `Journal/audio/YYYY-MM-DD-<first8>.m4a` and transcribed via `vibe-server.exe transcribe -l en <model.path> <audio>` using `model.path` from `%APPDATA%\github.com.thewh1teagle.vibe\app_config.json`.
 - If the Vibe model file is missing or transcription fails, `tasks-vault` logs the error, retries up to 3 times, and then marks `transcript_status = "failed"`. Re-download or select a model in Vibe and re-trigger sync if needed.
 - After pushing the transcript, `tasks-vault` deletes the temporary file from `tasksd` (`DELETE /api/v1/audio/{audio_id}`). The phone removes local `.m4a` files 7 days after `transcript_status` becomes `done`.
-- Server-side `AUDIO_DIR` holds temporary uploads up to 500 MiB total (10 MiB per file). If `/api/v1/audio/*` returns `507 Insufficient Storage`, run `tasks-vault sync` to drain pending audio or inspect `AUDIO_DIR`.
+- Server-side `AUDIO_DIR` holds temporary uploads up to 500 MiB per user (10 MiB per file); other users than `u1` have a subfolder. If `/api/v1/audio/*` returns `507 Insufficient Storage`, run `tasks-vault sync` to drain pending audio or inspect `AUDIO_DIR`.
