@@ -371,6 +371,19 @@ void main() {
       // 2025-12-30 was missed, so currentStreak at 2025-12-31 is 0.
       expect(pastReview.habitStats.first.currentStreak, equals(0));
       expect(pastReview.habitStats.first.bestStreak, equals(29));
+      // Both 30 and 31 Dec count as missed: 29 of 31 days.
+      expect(pastReview.habitStats.first.monthPct, closeTo(29 / 31, 0.001));
     },
   );
+
+  test('reminder chart axis steps are whole numbers', () {
+    int step(List<int> counts) => reminderAxisInterval([
+      for (final c in counts) WeeklyCount(weekStart: DateTime(2026), count: c),
+    ]);
+    expect(step([]), 1);
+    expect(step([0, 1]), 1);
+    expect(step([4]), 1);
+    expect(step([5, 2]), 2);
+    expect(step([21]), 6);
+  });
 }

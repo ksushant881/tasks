@@ -157,10 +157,13 @@ int earliestDataYear({
 }
 
 /// Computes per-habit streaks, completion percentages, heatmaps, and most missed weekday.
+///
+/// [todayIsOver] counts an unticked last day as missed instead of open.
 List<HabitStats> computeHabitStats({
   required List<Habit> habits,
   required List<HabitEntry> entries,
   required DateTime now,
+  bool todayIsOver = false,
 }) {
   final today = DateTime(now.year, now.month, now.day);
   final weekStart = today.subtract(Duration(days: today.weekday - 1));
@@ -199,7 +202,7 @@ List<HabitStats> computeHabitStats({
         return _DayState.skip;
       }
       // Today is still open until it is ticked.
-      if (d == today) return _DayState.open;
+      if (d == today && !todayIsOver) return _DayState.open;
       return _DayState.missed;
     }
 
@@ -433,6 +436,12 @@ ReminderStats computeReminderStats({
   );
 }
 
+/// Whole-number step for the weekly chart's axis: about four labels.
+int reminderAxisInterval(List<WeeklyCount> weeks) {
+  final most = weeks.fold(0, (m, w) => w.count > m ? w.count : m);
+  return most <= 4 ? 1 : (most / 4).ceil();
+}
+
 /// Computes the Year in Review summary for [year].
 YearInReviewStats computeYearInReview({
   required int year,
@@ -452,6 +461,7 @@ YearInReviewStats computeYearInReview({
     habits: habits,
     entries: yearEntries,
     now: reviewEnd,
+    todayIsOver: year < now.year,
   );
   final bestStreaks = <String, int>{
     for (final s in hStats) s.habit.name: s.bestStreak,
