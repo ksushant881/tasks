@@ -62,6 +62,12 @@
             android:name=".widget.WeightEntryActivity"
             android:exported="false"
             android:theme="@style/Theme.Tasks.Translucent" />
+        <activity
+            android:name=".widget.RecordVoiceActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
         <receiver
             android:name=".widget.TasksWidgetReceiver"
             android:exported="true">

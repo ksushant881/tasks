@@ -483,9 +483,7 @@ class TasksWidget : GlanceAppWidget() {
                         .semantics { contentDescription = "Record voice journal" }
                         .clickable(
                             actionStartActivity(
-                                Intent(context, MainActivity::class.java).apply {
-                                    data = android.net.Uri.parse("tasks://journal/record")
-                                },
+                                Intent(context, RecordVoiceActivity::class.java),
                             ),
                         ),
                     contentAlignment = Alignment.Center,
