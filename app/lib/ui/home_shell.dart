@@ -89,6 +89,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ref.listen(widgetLinkProvider, (_, link) {
       if (link != null) unawaited(_openWidgetLink(link));
     });
+    final voice = ref.watch(voiceNotesProvider).valueOrNull ?? true;
     const titles = ['Today', 'Upcoming', 'Journal', 'Habits', 'Stats'];
     const screens = [
       TodayScreen(),
@@ -162,28 +163,30 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         child: NavigationBar(
           selectedIndex: _index,
           onDestinationSelected: (i) => setState(() => _index = i),
-          destinations: const [
-            NavigationDestination(
+          destinations: [
+            const NavigationDestination(
               icon: Icon(Icons.today_outlined),
               selectedIcon: Icon(Icons.today),
               label: 'Today',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.calendar_month_outlined),
               selectedIcon: Icon(Icons.calendar_month),
               label: 'Upcoming',
             ),
             NavigationDestination(
-              icon: Icon(Icons.mic_none_outlined),
-              selectedIcon: Icon(Icons.mic),
+              icon: Icon(
+                voice ? Icons.mic_none_outlined : Icons.edit_note_outlined,
+              ),
+              selectedIcon: Icon(voice ? Icons.mic : Icons.edit_note),
               label: 'Journal',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.track_changes_outlined),
               selectedIcon: Icon(Icons.track_changes),
               label: 'Habits',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.bar_chart_outlined),
               selectedIcon: Icon(Icons.bar_chart),
               label: 'Stats',

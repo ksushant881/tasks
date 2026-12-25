@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tasks/data/db/app_database.dart';
+import 'package:tasks/data/settings/app_settings.dart';
 import 'package:tasks/domain/sync/models.dart';
 import 'package:tasks/main.dart';
 import 'package:tasks/ui/home_shell.dart';
@@ -13,9 +14,10 @@ import 'package:tasks/ui/widgets/weight_dialog.dart';
 
 const _record = MethodChannel('com.llfbandit.record/messages');
 
-Future<void> _pumpApp(WidgetTester tester) async {
+Future<void> _pumpApp(WidgetTester tester, {bool voiceNotes = true}) async {
   final db = AppDatabase(NativeDatabase.memory());
   addTearDown(db.close);
+  await AppSettingsStore(db).setVoiceNotes(voiceNotes);
   const weight = Habit(
     id: 'weight-kg',
     name: 'Weight (kg)',
@@ -89,6 +91,19 @@ void main() {
     await _openLink(tester, 'tasks://journal/record');
     expect(find.text('Voice or text journal'), findsOneWidget);
     expect(recorderCalls, contains('hasPermission'));
+  });
+
+  testWidgets('voice notes off: no mic, no recording, text stays', (
+    tester,
+  ) async {
+    await _pumpApp(tester, voiceNotes: false);
+    await _openLink(tester, 'tasks://journal/record');
+    expect(find.text('Save text'), findsOneWidget);
+    expect(find.text('Record voice'), findsNothing);
+    for (final mic in [Icons.mic, Icons.mic_none_outlined]) {
+      expect(find.byIcon(mic, skipOffstage: false), findsNothing);
+    }
+    expect(recorderCalls, isNot(contains('hasPermission')));
   });
 
   testWidgets('cold start with a link opens the shell and the sheet', (

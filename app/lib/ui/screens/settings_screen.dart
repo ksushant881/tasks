@@ -245,6 +245,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ref.invalidate(settingsStateProvider);
               },
             ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Voice notes'),
+              subtitle: const Text(
+                'Turn off if no laptop transcribes your recordings',
+              ),
+              value: cfg.voiceNotes,
+              onChanged: (v) async {
+                final db = ref.read(databaseProvider);
+                final store = ref.read(settingsStoreProvider);
+                final now = ref.read(clockProvider);
+                await store.setVoiceNotes(v);
+                ref.invalidate(settingsStateProvider);
+                ref.invalidate(voiceNotesProvider);
+                try {
+                  await WidgetBridge.pushSnapshot(
+                    db: db,
+                    settings: store,
+                    now: now,
+                  );
+                } on Object {
+                  // Ignored in tests without the widget channel.
+                }
+              },
+            ),
             const Divider(height: 32),
             _WakeUpSettingsSection(
               cfg: cfg.wake,

@@ -104,6 +104,7 @@ List<Override> _iosOverrides() {
   return [
     clockProvider.overrideWithValue(() => fixedTestNow),
     liveRemindersProvider.overrideWith((_) => Stream.value(reminders)),
+    voiceNotesProvider.overrideWith((ref) => true),
     activeHabitsProvider.overrideWith((_) => Stream.value(habits)),
     habitEntriesProvider.overrideWith((_) => Stream.value(entries)),
     liveJournalEntriesProvider.overrideWith((_) => Stream.value(journals)),

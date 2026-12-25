@@ -138,6 +138,7 @@ List<Override> _fixtureOverrides() {
 
   return [
     liveRemindersProvider.overrideWith((ref) => Stream.value(reminders)),
+    voiceNotesProvider.overrideWith((ref) => true),
     activeHabitsProvider.overrideWith((ref) => Stream.value(habits)),
     habitEntriesProvider.overrideWith((ref) => Stream.value(entries)),
     liveJournalEntriesProvider.overrideWith(

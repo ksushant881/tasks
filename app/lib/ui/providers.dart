@@ -45,6 +45,11 @@ final backgroundSyncProvider = Provider<BackgroundSyncScheduler>((ref) {
 /// The last widget button that opened the app, as its link.
 final widgetLinkProvider = StateProvider<Uri?>((ref) => null);
 
+/// Whether recording is offered at all (`Voice notes` in Settings).
+final voiceNotesProvider = FutureProvider<bool>(
+  (ref) => ref.watch(settingsStoreProvider).loadVoiceNotes(),
+);
+
 final liveRemindersProvider = StreamProvider<List<Reminder>>((ref) {
   return ref.watch(databaseProvider).watchLiveReminders();
 });

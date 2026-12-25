@@ -74,6 +74,7 @@ class WidgetSnapshot {
     required this.habits,
     required this.reminders,
     this.showWakeButton = false,
+    this.voiceNotes = true,
     this.wakeHabitId,
   });
 
@@ -89,6 +90,7 @@ class WidgetSnapshot {
   final List<WidgetHabitItem> habits;
   final List<WidgetReminderItem> reminders;
   final bool showWakeButton;
+  final bool voiceNotes;
   final String? wakeHabitId;
 
   Map<String, dynamic> toJson() => {
@@ -102,6 +104,7 @@ class WidgetSnapshot {
     'summary_label': summaryLabel,
     'stale_label': staleLabel,
     'show_wake_button': showWakeButton,
+    'voice_notes': voiceNotes,
     'wake_habit_id': wakeHabitId,
     'habits': [for (final h in habits) h.toJson()],
     'reminders': [for (final r in reminders) r.toJson()],
@@ -171,6 +174,7 @@ WidgetSnapshot buildWidgetSnapshot({
   String? wakeHabitId,
   String wakeGoalTime = '06:30',
   int wakeGraceMinutes = 15,
+  bool voiceNotes = true,
 }) {
   final today = DateTime(now.year, now.month, now.day);
   final todayStr = formatIsoDate(today);
@@ -317,6 +321,7 @@ WidgetSnapshot buildWidgetSnapshot({
     habits: habitItems,
     reminders: widgetReminders,
     showWakeButton: showWakeButton,
+    voiceNotes: voiceNotes,
     wakeHabitId: wakeActive ? wakeHabitId : null,
   );
 }

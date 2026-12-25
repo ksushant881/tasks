@@ -12,6 +12,7 @@
       "summary_label": "1 left",
       "stale_label": null,
       "show_wake_button": false,
+      "voice_notes": true,
       "wake_habit_id": "wake-up",
       "habits": [
         {
@@ -68,6 +69,7 @@
       "summary_label": "1 left · 1 overdue",
       "stale_label": null,
       "show_wake_button": false,
+      "voice_notes": true,
       "wake_habit_id": "wake-up",
       "habits": [
         {
@@ -124,6 +126,7 @@
       "summary_label": "1 left · 1 overdue",
       "stale_label": null,
       "show_wake_button": true,
+      "voice_notes": true,
       "wake_habit_id": "wake-up",
       "habits": [
         {
@@ -180,6 +183,7 @@
       "summary_label": "1 left · 1 overdue",
       "stale_label": null,
       "show_wake_button": false,
+      "voice_notes": true,
       "wake_habit_id": "wake-up",
       "habits": [
         {
@@ -236,6 +240,7 @@
       "summary_label": "1 left · 1 overdue",
       "stale_label": null,
       "show_wake_button": false,
+      "voice_notes": true,
       "wake_habit_id": "wake-up",
       "habits": [
         {
@@ -292,6 +297,7 @@
       "summary_label": "1 left · 1 overdue",
       "stale_label": null,
       "show_wake_button": true,
+      "voice_notes": true,
       "wake_habit_id": "wake-up",
       "habits": [
         {
@@ -348,6 +354,7 @@
       "summary_label": "1 left · 1 overdue",
       "stale_label": null,
       "show_wake_button": false,
+      "voice_notes": true,
       "wake_habit_id": "wake-up",
       "habits": [
         {

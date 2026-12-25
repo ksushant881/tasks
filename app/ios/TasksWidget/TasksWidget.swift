@@ -217,9 +217,11 @@ struct Header: View {
       .lineLimit(1)
       .minimumScaleFactor(0.8)
       Spacer(minLength: 0)
-      RoundLink(
-        icon: "mic.fill", label: "Record voice journal", link: "tasks://journal/record",
-        foreground: Palette.onSecondaryContainer, background: Palette.secondaryContainer)
+      if snapshot.voiceNotes {
+        RoundLink(
+          icon: "mic.fill", label: "Record voice journal", link: "tasks://journal/record",
+          foreground: Palette.onSecondaryContainer, background: Palette.secondaryContainer)
+      }
       RoundLink(
         icon: "plus", label: "Quick add reminder", link: "tasks://add",
         foreground: Palette.onPrimary, background: Palette.primary)

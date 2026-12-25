@@ -200,6 +200,7 @@ class WidgetBridge {
       wakeHabitId: cfg.wakeHabitId,
       wakeGoalTime: cfg.wake.goalFor(at),
       wakeGraceMinutes: cfg.wakeGraceMinutes,
+      voiceNotes: cfg.voiceNotes,
     );
 
     if (isIOS) {

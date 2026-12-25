@@ -83,6 +83,7 @@ data class WidgetState(
     val habits: List<WidgetHabit>,
     val reminders: List<WidgetReminder>,
     val showWakeButton: Boolean = false,
+    val voiceNotes: Boolean = true,
     val wakeHabitId: String? = null,
 ) {
     companion object {
@@ -153,6 +154,7 @@ data class WidgetState(
                 habits = habits,
                 reminders = reminders,
                 showWakeButton = obj.optBoolean("show_wake_button", false),
+                voiceNotes = obj.optBoolean("voice_notes", true),
                 wakeHabitId = obj.optString("wake_habit_id", "").ifBlank { null },
             )
         }
@@ -348,7 +350,7 @@ class TasksWidget : GlanceAppWidget() {
         modifier: GlanceModifier,
     ) {
         Column(modifier = modifier) {
-            HeaderRow(context, state, showMic = true)
+            HeaderRow(context, state, showMic = state.voiceNotes)
             Spacer(modifier = GlanceModifier.height(8.dp))
             HabitRow(context, state, showLabels = true)
             Spacer(modifier = GlanceModifier.height(8.dp))

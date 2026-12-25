@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Several people can use one server: each token belongs to a user and a role (`phone`, `vault`, `sheet`), and every query is limited to that user (migration `004_users.sql`). Tokens named `phone` and `vault` keep working. Back up the database before the upgrade; see the runbook.
+- `Voice notes` switch in Settings: off hides the record buttons in the app and on the widget.
 - iPhone widget (`app/ios/TasksWidget`): small, medium and large on the home screen, circle and rectangle on the lock screen, with habit and reminder ticks, `I'm up`, quick add, voice journal and weight buttons.
 - Habits named "No ..." (things to avoid) are ticked by default each day; untick one on a day you slipped.
 - `Move goal gradually` in Settings > Wake-up: the wake goal moves in 5-minute steps to a target time between two dates, and bedtime, check-in, tick deadline and widget button follow it.

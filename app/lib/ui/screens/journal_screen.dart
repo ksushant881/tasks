@@ -73,6 +73,7 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
   Widget build(BuildContext context) {
     final now = ref.watch(clockProvider)();
     final entriesAsync = ref.watch(liveJournalEntriesProvider);
+    final voice = ref.watch(voiceNotesProvider).valueOrNull ?? true;
 
     return entriesAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -93,8 +94,8 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
               children: [
                 FilledButton.icon(
                   onPressed: () => openRecordSheet(context, kind: 'journal'),
-                  icon: const Icon(Icons.mic),
-                  label: const Text('Voice / Text'),
+                  icon: Icon(voice ? Icons.mic : Icons.edit_note),
+                  label: Text(voice ? 'Voice / Text' : 'Write'),
                 ),
                 OutlinedButton.icon(
                   onPressed: () => openRecordSheet(context, kind: 'good_thing'),
@@ -117,11 +118,13 @@ class _JournalScreenState extends ConsumerState<JournalScreen> {
             ),
             const SizedBox(height: 16),
             if (dates.isEmpty)
-              const Card(
+              Card(
                 child: Padding(
-                  padding: EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(20),
                   child: Text(
-                    'No journal entries yet. Record a voice note or add a good thing.',
+                    voice
+                        ? 'No journal entries yet. Record a voice note or add a good thing.'
+                        : 'No journal entries yet. Write one or add a good thing.',
                   ),
                 ),
               )
@@ -283,7 +286,7 @@ class _RecordOrTypeSheetState extends ConsumerState<_RecordOrTypeSheet> {
   @override
   void initState() {
     super.initState();
-    if (widget.autoStart) unawaited(_toggleRecord());
+    if (widget.autoStart) unawaited(_autoStart());
   }
 
   @override
@@ -292,6 +295,12 @@ class _RecordOrTypeSheetState extends ConsumerState<_RecordOrTypeSheet> {
     _recorder.dispose();
     _textCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _autoStart() async {
+    if (await ref.read(voiceNotesProvider.future) && mounted) {
+      await _toggleRecord();
+    }
   }
 
   Future<void> _toggleRecord() async {
@@ -382,9 +391,10 @@ class _RecordOrTypeSheetState extends ConsumerState<_RecordOrTypeSheet> {
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    final voice = ref.watch(voiceNotesProvider).valueOrNull ?? true;
     final title = widget.kind == 'good_thing'
         ? 'Add a good thing'
-        : 'Voice or text journal';
+        : (voice ? 'Voice or text journal' : 'Journal');
 
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottom),
@@ -394,18 +404,20 @@ class _RecordOrTypeSheetState extends ConsumerState<_RecordOrTypeSheet> {
         children: [
           Text(title, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
-          Center(
-            child: FilledButton.tonalIcon(
-              onPressed: _saving ? null : _toggleRecord,
-              icon: Icon(_recording ? Icons.stop : Icons.mic),
-              label: Text(
-                _recording
-                    ? 'Stop (${_seconds}s / ${_maxSeconds}s)'
-                    : 'Record voice',
+          if (voice) ...[
+            Center(
+              child: FilledButton.tonalIcon(
+                onPressed: _saving ? null : _toggleRecord,
+                icon: Icon(_recording ? Icons.stop : Icons.mic),
+                label: Text(
+                  _recording
+                      ? 'Stop (${_seconds}s / ${_maxSeconds}s)'
+                      : 'Record voice',
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
+            const SizedBox(height: 12),
+          ],
           TextField(
             controller: _textCtrl,
             maxLines: widget.kind == 'good_thing' ? 2 : 4,
@@ -413,7 +425,9 @@ class _RecordOrTypeSheetState extends ConsumerState<_RecordOrTypeSheet> {
             decoration: InputDecoration(
               hintText: widget.kind == 'good_thing'
                   ? 'One good thing that happened today...'
-                  : 'Or type your journal entry...',
+                  : (voice
+                        ? 'Or type your journal entry...'
+                        : 'Type your journal entry...'),
             ),
           ),
           const SizedBox(height: 12),

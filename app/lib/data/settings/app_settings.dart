@@ -10,6 +10,7 @@ class SettingsState {
     required this.hasToken,
     required this.defaultReminderTime,
     required this.eveningNudgeEnabled,
+    this.voiceNotes = true,
     required this.eveningNudgeTime,
     required this.morningWeightNudgeEnabled,
     required this.morningWeightNudgeTime,
@@ -29,6 +30,9 @@ class SettingsState {
   final bool hasToken;
   final String defaultReminderTime;
   final bool eveningNudgeEnabled;
+
+  /// Off for someone without a laptop that transcribes recordings.
+  final bool voiceNotes;
   final String eveningNudgeTime;
   final bool morningWeightNudgeEnabled;
   final String morningWeightNudgeTime;
@@ -110,6 +114,7 @@ class AppSettingsStore {
   static const _tokenKey = 'tasks_bearer_token';
   static const _serverUrlKey = 'server_url';
   static const _defaultReminderTimeKey = 'default_reminder_time';
+  static const _voiceNotesKey = 'voice_notes';
   static const _eveningNudgeEnabledKey = 'evening_nudge_enabled';
   static const _eveningNudgeTimeKey = 'evening_nudge_time';
   static const _morningWeightEnabledKey = 'morning_weight_enabled';
@@ -140,6 +145,12 @@ class AppSettingsStore {
 
   Future<void> setDefaultReminderTime(String hhmm) =>
       _db.setMeta(_defaultReminderTimeKey, hhmm);
+
+  Future<void> setVoiceNotes(bool on) =>
+      _db.setMeta(_voiceNotesKey, on.toString());
+
+  Future<bool> loadVoiceNotes() async =>
+      (await _db.getMeta(_voiceNotesKey)) != 'false';
 
   Future<void> setEveningNudge({
     required bool enabled,
@@ -208,6 +219,7 @@ class AppSettingsStore {
       hasToken: token != null && token.isNotEmpty,
       defaultReminderTime: defaultTime,
       eveningNudgeEnabled: eveningEnabled,
+      voiceNotes: await loadVoiceNotes(),
       eveningNudgeTime: eveningTime,
       morningWeightNudgeEnabled: morningEnabled,
       morningWeightNudgeTime: morningTime,

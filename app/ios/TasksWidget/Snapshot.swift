@@ -28,6 +28,7 @@ struct Snapshot: Decodable {
   let summaryLabel: String
   let staleLabel: String?
   let showWakeButton: Bool
+  let voiceNotes: Bool
   let wakeHabitId: String?
   let habits: [Habit]
   let reminders: [Reminder]
@@ -35,7 +36,7 @@ struct Snapshot: Decodable {
   static let empty = Snapshot(
     configured: false, dateLabel: "Tasks", habitsDone: 0, habitsTotal: 0, allHabitsDone: false,
     leftCount: 0, summaryLabel: "Open Tasks to connect", staleLabel: nil, showWakeButton: false,
-    wakeHabitId: nil, habits: [], reminders: [])
+    voiceNotes: false, wakeHabitId: nil, habits: [], reminders: [])
 }
 
 /// One entry of the list `WidgetBridge.pushSnapshot` saves on iOS: the snapshot
