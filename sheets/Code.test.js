@@ -140,6 +140,8 @@ test('nothing changes when the header is empty or the server fails', () => {
 
   const grid = [['Date', 'Swim'], ['2026-12-18', 'x']];
   assert.throws(fakeGoogle(grid, [[500, {}]]).sync, /500/);
-  assert.throws(fakeGoogle(grid, [[200, { error: 'x' }]]).sync, /unexpected/);
+  for (const part of [{ error: 'x' }, { habits: [] }, { habit_entries: [] }]) {
+    assert.throws(fakeGoogle(grid, [[200, part]]).sync, /unexpected/);
+  }
   assert.deepEqual(grid, [['Date', 'Swim'], ['2026-12-18', 'x']]);
 });
