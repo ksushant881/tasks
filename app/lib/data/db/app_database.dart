@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../domain/claude/claude_usage.dart';
 import '../../domain/sync/merge.dart';
 import '../../domain/sync/models.dart' as domain;
 
@@ -393,6 +394,12 @@ class AppDatabase extends _$AppDatabase {
           ..orderBy([(t) => OrderingTerm.asc(t.position)]))
         .watch()
         .map((rows) => [for (final h in rows) _toDomainHabit(h)]);
+  }
+
+  Stream<ClaudeUsage?> watchClaudeUsage() {
+    return (select(habits)..where((t) => t.id.equals(ClaudeUsage.habitId)))
+        .watch()
+        .map((rows) => ClaudeUsage.fromHabits(rows.map(_toDomainHabit)));
   }
 
   Stream<List<domain.HabitEntry>> watchAllHabitEntries() {

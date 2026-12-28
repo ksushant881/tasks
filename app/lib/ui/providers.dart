@@ -6,6 +6,7 @@ import '../data/settings/app_settings.dart';
 import '../data/sync/background_sync.dart';
 import '../data/sync/sync_client.dart';
 import '../data/sync/sync_service.dart';
+import '../domain/claude/claude_usage.dart';
 import '../domain/reminders/reminder_groups.dart';
 import '../domain/sync/models.dart';
 import 'clock_provider.dart';
@@ -63,6 +64,10 @@ final groupedRemindersProvider = Provider<AsyncValue<GroupedReminders>>((ref) {
 
 final activeHabitsProvider = StreamProvider<List<Habit>>((ref) {
   return ref.watch(databaseProvider).watchActiveHabits();
+});
+
+final claudeUsageProvider = StreamProvider<ClaudeUsage?>((ref) {
+  return ref.watch(databaseProvider).watchClaudeUsage();
 });
 
 final habitEntriesProvider = StreamProvider<List<HabitEntry>>((ref) {

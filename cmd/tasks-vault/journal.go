@@ -20,6 +20,7 @@ type journalDeps struct {
 	downloadAudio func(baseURL, token, audioID, destPath string) error
 	deleteAudio   func(baseURL, token, audioID string) error
 	transcribe    func(audioPath string) (string, error)
+	claudeUsage   func() (string, error) // nil: not used
 }
 
 func defaultJournalDeps() journalDeps {
@@ -27,6 +28,7 @@ func defaultJournalDeps() journalDeps {
 		downloadAudio: downloadAudioHTTP,
 		deleteAudio:   deleteAudioHTTP,
 		transcribe:    transcribeWithVibe,
+		claudeUsage:   claudeUsageText,
 	}
 }
 

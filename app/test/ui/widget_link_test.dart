@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tasks/data/db/app_database.dart';
 import 'package:tasks/data/settings/app_settings.dart';
+import 'package:tasks/domain/claude/claude_usage.dart';
 import 'package:tasks/domain/sync/models.dart';
 import 'package:tasks/main.dart';
 import 'package:tasks/ui/home_shell.dart';
@@ -32,6 +33,15 @@ Future<void> _pumpApp(WidgetTester tester, {bool voiceNotes = true}) async {
         databaseProvider.overrideWithValue(db),
         activeHabitsProvider.overrideWith((_) => Stream.value([weight])),
         liveRemindersProvider.overrideWith((_) => Stream.value([])),
+        claudeUsageProvider.overrideWith(
+          (_) => Stream.value(
+            ClaudeUsage(
+              session: ClaudeLimit(30, DateTime(2026, 12, 28, 22, 30)),
+              week: ClaudeLimit(31, DateTime(2027, 1, 2, 12, 30)),
+              checkedAt: DateTime(2026, 12, 28, 21, 7),
+            ),
+          ),
+        ),
         habitEntriesProvider.overrideWith((_) => Stream.value([])),
         liveJournalEntriesProvider.overrideWith((_) => Stream.value([])),
       ],
@@ -61,6 +71,17 @@ void main() {
           recorderCalls.add(call.method);
           return call.method == 'hasPermission' ? false : null;
         });
+  });
+
+  testWidgets('Today shows the Claude limits', (tester) async {
+    await _pumpApp(tester);
+    await tester.scrollUntilVisible(
+      find.textContaining('checked'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('5 hours: 70% left'), findsOneWidget);
+    expect(find.text('Week: 69% left'), findsOneWidget);
   });
 
   testWidgets('+ opens quick add, once', (tester) async {

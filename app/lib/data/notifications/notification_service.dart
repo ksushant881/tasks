@@ -5,6 +5,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../../core/clock.dart';
 import '../../core/platform.dart';
+import '../../domain/claude/claude_usage.dart';
 import '../../domain/notifications/alarm_plan.dart';
 import '../../domain/reminders/reminder_groups.dart';
 import '../../domain/sync/models.dart';
@@ -17,6 +18,7 @@ import '../widget/widget_bridge.dart';
 
 const String reminderChannelId = 'tasks_reminders';
 const String nudgeChannelId = 'tasks_nudges';
+const String claudeChannelId = 'claude_limits';
 const String iosCategoryReminder = 'tasks_reminder';
 const String iosCategoryBedtime = 'tasks_bedtime';
 const String iosCategoryWake = 'tasks_wake';
@@ -24,6 +26,7 @@ const String iosCategoryWeight = 'tasks_weight';
 const int eveningNudgeNotificationId = 900001;
 const int morningWeightNotificationId = 900002;
 const int bedtimeSnoozeNotificationId = 900005;
+const int claudeUsageNotificationId = 900006;
 
 /// First of [wakePlanDays] ids each, soonest notification first.
 const int bedtimeNotificationId = 900100;
@@ -290,6 +293,8 @@ class NotificationService {
     final habits = await db.getAllHabits();
     final entries = await db.getAllHabitEntries();
 
+    await _showClaudeUsage(habits, now());
+
     final plan = buildAlarmPlan(
       now: now(),
       reminders: reminders,
@@ -483,6 +488,35 @@ class NotificationService {
             UILocalNotificationDateInterpretation.absoluteTime,
       );
     }
+  }
+
+  /// Keeps the Claude limits in the notification shade, silently. Not on iOS,
+  /// which has no notification that stays.
+  Future<void> _showClaudeUsage(List<Habit> habits, DateTime now) async {
+    final usage = ClaudeUsage.fromHabits(habits);
+    if (usage == null || isIOS) return;
+    final resets = usage.resets(now);
+    await _plugin.show(
+      claudeUsageNotificationId,
+      usage.title(now),
+      resets,
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          claudeChannelId,
+          'Claude limits',
+          channelDescription: 'Stays in the shade and updates on every sync',
+          importance: Importance.low,
+          priority: Priority.low,
+          ongoing: true,
+          autoCancel: false,
+          onlyAlertOnce: true,
+          showWhen: false,
+          styleInformation: BigTextStyleInformation(
+            '$resets\n${usage.footer(now)}',
+          ),
+        ),
+      ),
+    );
   }
 
   /// Cancels alarms that left the plan and dismisses shown notifications that

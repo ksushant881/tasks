@@ -32,6 +32,7 @@ func TestRemovedColumnIsSentInactiveUntilItArrives(t *testing.T) {
 	}
 
 	offline := false
+	deps := journalDeps{}
 	run := func() string {
 		t.Helper()
 		var sent []string
@@ -48,7 +49,7 @@ func TestRemovedColumnIsSentInactiveUntilItArrives(t *testing.T) {
 			}
 			return syncmodel.SyncResponse{Cursor: 1}, nil
 		}
-		if err := syncWith(cfgDir, false, time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC), post, io.Discard, io.Discard); err != nil {
+		if err := syncWithDeps(cfgDir, false, time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC), post, deps, io.Discard, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 		return strings.Join(sent, ", ")
@@ -70,4 +71,10 @@ func TestRemovedColumnIsSentInactiveUntilItArrives(t *testing.T) {
 	expect("already removed", "swim, wake-up")
 	setColumns("")
 	expect("no habit columns", "")
+	deps.claudeUsage = func() (string, error) {
+		return "Current session: 1% used\nCurrent week (all models): 2% used\n", nil
+	}
+	expect("claude limits", "claude-usage off")
+	deps.claudeUsage = func() (string, error) { return "", errors.New("not logged in") }
+	expect("claude fails", "")
 }

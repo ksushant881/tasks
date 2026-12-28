@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/claude/claude_usage.dart';
 import '../../domain/habits/habit_progress.dart';
 import '../../domain/reminders/reminder_groups.dart';
 import '../../domain/sync/models.dart';
@@ -24,6 +25,7 @@ class TodayScreen extends ConsumerWidget {
     final remindersAsync = ref.watch(groupedRemindersProvider);
     final habitsAsync = ref.watch(activeHabitsProvider);
     final entriesAsync = ref.watch(habitEntriesProvider);
+    final claude = ref.watch(claudeUsageProvider).valueOrNull;
 
     return remindersAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
@@ -118,6 +120,11 @@ class TodayScreen extends ConsumerWidget {
                 entryByHabit: entryByHabit,
                 allEntries: entries,
               ),
+            ],
+            if (claude != null) ...[
+              const SizedBox(height: 16),
+              const SectionTitle(title: 'Claude limits', icon: Icons.speed),
+              _ClaudeCard(usage: claude, now: now),
             ],
           ],
         );
@@ -337,6 +344,49 @@ class _ReminderGroup extends StatelessWidget {
           ),
           ReminderCard(children: children),
         ],
+      ),
+    );
+  }
+}
+
+class _ClaudeCard extends StatelessWidget {
+  const _ClaudeCard({required this.usage, required this.now});
+
+  final ClaudeUsage usage;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final muted = text.bodySmall?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (name, limit) in [
+              ('5 hours', usage.session),
+              ('Week', usage.week),
+            ]) ...[
+              Text('$name: ${limit.leftAt(now)}% left', style: text.titleSmall),
+              const SizedBox(height: 6),
+              ExcludeSemantics(
+                child: LinearProgressIndicator(
+                  value: limit.leftAt(now) / 100,
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(ClaudeUsage.resetText(limit, now), style: muted),
+              const SizedBox(height: 14),
+            ],
+            Text(usage.footer(now), style: muted),
+          ],
+        ),
       ),
     );
   }

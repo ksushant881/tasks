@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -177,6 +178,18 @@ func syncWithDeps(cfgDir string, dryRun bool, now time.Time, post postSyncFunc, 
 			table.ToSyncHabits(cfg.HabitSkipWeekdays, nowMs),
 			removedHabits(state.Habits, table.Columns, nowMs)...,
 		)
+		if deps.claudeUsage != nil {
+			if text, err := deps.claudeUsage(); err == nil {
+				usage, err := claudeUsageHabit(text, now)
+				if err != nil {
+					fmt.Fprintf(errOut, "claude usage: %v\n", err)
+				} else {
+					req.Habits = append(req.Habits, usage)
+				}
+			} else if !errors.Is(err, exec.ErrNotFound) {
+				fmt.Fprintf(errOut, "claude usage: %v\n", err)
+			}
+		}
 	}
 
 	resp, err := post(cfg.ServerURL, token, req)

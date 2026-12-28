@@ -29,12 +29,28 @@ void main() {
       );
       await db.upsertReminder(reminder('open'));
       await db.upsertReminder(reminder('done', completedAt: 1));
+      await db.applySyncResult(
+        const SyncResponse(
+          cursor: 1,
+          habits: [
+            Habit(
+              id: 'claude-usage',
+              name: '30 0 31 0',
+              kind: 'check',
+              position: 0,
+              active: false,
+              updatedAt: 1,
+            ),
+          ],
+        ),
+      );
 
       final open = reminderNotificationId('open');
       final done = reminderNotificationId('done');
       const stale = 4242;
       final cancelled = <int>[];
       final calls = <String>[];
+      final shown = <Map<dynamic, dynamic>>[];
       const channel = MethodChannel(
         'dexterous.com/flutter/local_notifications',
       );
@@ -42,6 +58,7 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(channel, (call) async {
         calls.add(call.method);
+        if (call.method == 'show') shown.add(call.arguments as Map);
         switch (call.method) {
           case 'pendingNotificationRequests':
             return [
@@ -74,6 +91,9 @@ void main() {
 
       expect(calls, isNot(contains('cancelAll')));
       expect(cancelled, [stale, done]);
+      final claude = shown.single;
+      expect(claude['title'], 'Claude: 5 h 70% left · week 69% left');
+      expect((claude['platformSpecifics'] as Map)['ongoing'], isTrue);
     },
   );
 }

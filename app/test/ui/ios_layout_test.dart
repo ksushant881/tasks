@@ -106,6 +106,7 @@ List<Override> _iosOverrides() {
     liveRemindersProvider.overrideWith((_) => Stream.value(reminders)),
     voiceNotesProvider.overrideWith((ref) => true),
     activeHabitsProvider.overrideWith((_) => Stream.value(habits)),
+    claudeUsageProvider.overrideWith((_) => Stream.value(null)),
     habitEntriesProvider.overrideWith((_) => Stream.value(entries)),
     liveJournalEntriesProvider.overrideWith((_) => Stream.value(journals)),
     settingsStateProvider.overrideWith((_) async => settings),
