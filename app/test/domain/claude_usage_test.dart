@@ -92,6 +92,27 @@ void main() {
     expect(slow.details(reset), isNot(contains('5 h: ')));
   });
 
+  test('alerts once, in the last day, when over 20% may go unused', () {
+    final reset = DateTime(2027, 1, 2, 12, 30);
+    ClaudeUsage week(int used, DateTime checked) => ClaudeUsage(
+      session: const ClaudeLimit(0, null, Duration(hours: 5)),
+      week: ClaudeLimit(used, reset, const Duration(days: 7)),
+      checkedAt: checked,
+    );
+    final lastDay = reset.subtract(const Duration(days: 1));
+    final before = lastDay.subtract(const Duration(minutes: 1));
+    expect(week(60, lastDay).shouldAlert(lastDay, null), isTrue);
+    expect(week(60, before).shouldAlert(before, null), isFalse);
+    // 6 of 7 days: 70% used heads for 82%.
+    expect(week(70, lastDay).shouldAlert(lastDay, null), isFalse);
+    expect(week(60, lastDay).shouldAlert(reset, null), isFalse);
+
+    final again = reset.add(const Duration(minutes: 1));
+    expect(week(60, lastDay).shouldAlert(lastDay, again), isFalse);
+    final weekAgo = reset.subtract(const Duration(days: 7));
+    expect(week(60, lastDay).shouldAlert(lastDay, weekAgo), isTrue);
+  });
+
   test('the holiday line ends with the offer', () {
     final u = parse(name)!;
     final end = ClaudeUsage.doubledUntil.toLocal();

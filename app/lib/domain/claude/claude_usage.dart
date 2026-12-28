@@ -123,6 +123,18 @@ class ClaudeUsage {
     return 'runs out ~${_when(start.add(perPercent * 100), now)}';
   }
 
+  /// Whether to alert once that much of the week may go unused: in its last
+  /// day, unless [alertedReset] was this same reset (read again, it can differ
+  /// by a minute).
+  bool shouldAlert(DateTime now, DateTime? alertedReset) {
+    final reset = week.resetsAt;
+    if (reset == null || pace(week, now) != ClaudePace.slow) return false;
+    const day = Duration(days: 1);
+    return reset.difference(now) <= day &&
+        _leftOver(week) > 20 &&
+        (alertedReset == null || reset.difference(alertedReset).abs() > day);
+  }
+
   String shortPaces(DateTime now) =>
       '5 h ${shortPace(session, now)} · week ${shortPace(week, now)}';
 

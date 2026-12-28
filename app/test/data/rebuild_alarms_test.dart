@@ -94,6 +94,42 @@ void main() {
       final claude = shown.single;
       expect(claude['title'], 'Claude: 5 h 70% left · week 69% left');
       expect((claude['platformSpecifics'] as Map)['ongoing'], isTrue);
+
+      // Resets in 20 hours with half of the week used: one alert, not two.
+      final reset =
+          now.add(const Duration(hours: 20)).millisecondsSinceEpoch ~/ 1000;
+      await db.applySyncResult(
+        SyncResponse(
+          cursor: 2,
+          habits: [
+            Habit(
+              id: 'claude-usage',
+              name: '30 0 50 $reset',
+              kind: 'check',
+              position: 0,
+              active: false,
+              updatedAt: now.millisecondsSinceEpoch,
+            ),
+          ],
+        ),
+      );
+      shown.clear();
+      for (var i = 0; i < 2; i++) {
+        await NotificationService(FlutterLocalNotificationsPlugin())
+            .rebuildAlarms(
+              db: db,
+              settingsStore: AppSettingsStore(db),
+              now: () => now,
+            );
+      }
+      expect(
+        [for (final n in shown) n['id']],
+        [
+          claudeUsageNotificationId,
+          claudeAlertNotificationId,
+          claudeUsageNotificationId,
+        ],
+      );
     },
   );
 }

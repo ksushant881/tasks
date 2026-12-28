@@ -19,6 +19,7 @@ import '../widget/widget_bridge.dart';
 const String reminderChannelId = 'tasks_reminders';
 const String nudgeChannelId = 'tasks_nudges';
 const String claudeChannelId = 'claude_limits';
+const String claudeAlertChannelId = 'claude_alerts';
 const String iosCategoryReminder = 'tasks_reminder';
 const String iosCategoryBedtime = 'tasks_bedtime';
 const String iosCategoryWake = 'tasks_wake';
@@ -27,6 +28,7 @@ const int eveningNudgeNotificationId = 900001;
 const int morningWeightNotificationId = 900002;
 const int bedtimeSnoozeNotificationId = 900005;
 const int claudeUsageNotificationId = 900006;
+const int claudeAlertNotificationId = 900007;
 
 /// First of [wakePlanDays] ids each, soonest notification first.
 const int bedtimeNotificationId = 900100;
@@ -294,6 +296,7 @@ class NotificationService {
     final entries = await db.getAllHabitEntries();
 
     await _showClaudeUsage(habits, now());
+    await _alertClaudeUnused(db, habits, now());
 
     final plan = buildAlarmPlan(
       now: now(),
@@ -513,6 +516,46 @@ class NotificationService {
           styleInformation: BigTextStyleInformation(usage.details(now)),
         ),
       ),
+    );
+  }
+
+  Future<void> _alertClaudeUnused(
+    AppDatabase db,
+    List<Habit> habits,
+    DateTime now,
+  ) async {
+    const metaKey = 'claude_alerted_reset';
+    final usage = ClaudeUsage.fromHabits(habits);
+    final last = int.tryParse(await db.getMeta(metaKey) ?? '');
+    if (usage == null ||
+        !usage.shouldAlert(
+          now,
+          last == null ? null : DateTime.fromMillisecondsSinceEpoch(last),
+        )) {
+      return;
+    }
+    final body =
+        '${usage.paceText(usage.week, now)} '
+        'The week ${ClaudeUsage.resetText(usage.week, now)}.';
+    await _plugin.show(
+      claudeAlertNotificationId,
+      'Claude: ${usage.week.leftAt(now)}% of the week left',
+      body,
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          claudeAlertChannelId,
+          'Claude limit alerts',
+          channelDescription: 'Once a week, when much may go unused',
+          importance: Importance.high,
+          priority: Priority.high,
+          styleInformation: BigTextStyleInformation(body),
+        ),
+        iOS: const DarwinNotificationDetails(),
+      ),
+    );
+    await db.setMeta(
+      metaKey,
+      usage.week.resetsAt!.millisecondsSinceEpoch.toString(),
     );
   }
 
