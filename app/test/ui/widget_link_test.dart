@@ -83,13 +83,12 @@ void main() {
 
   testWidgets('Today shows the Claude limits', (tester) async {
     await _pumpApp(tester);
-    await tester.scrollUntilVisible(
-      find.textContaining('checked'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
     expect(find.text('5 hours: 70% left'), findsOneWidget);
     expect(find.text('Week: 69% left'), findsOneWidget);
+    expect(find.textContaining('checked'), findsNothing);
+    await tester.tap(find.text('Claude limits'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('checked'), findsOneWidget);
   });
 
   testWidgets('+ opens quick add, once', (tester) async {

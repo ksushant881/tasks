@@ -348,17 +348,17 @@ struct ReminderRow: View {
 
 /// The app's palette (`app_theme.dart`), light and dark.
 enum Palette {
-  static let primary = color(0x1F5C4F, 0x7FD6B8)
-  static let onPrimary = color(0xFFFFFF, 0x00382B)
-  static let secondaryContainer = color(0xDDE8E3, 0x2A3A35)
-  static let onSecondaryContainer = color(0x13201C, 0xDDE8E3)
-  static let errorContainer = color(0xFCDAD6, 0x7A1D14)
-  static let onErrorContainer = color(0x410E0B, 0xFFDAD4)
-  static let surface = color(0xF3F6F4, 0x0D1311)
-  static let onSurface = color(0x101815, 0xEDF3F0)
-  static let onSurfaceVariant = color(0x55635D, 0x9DADA6)
-  static let outline = color(0x73807A, 0x6B7A74)
-  static let outlineVariant = color(0xD3DBD7, 0x2A3833)
+  static let primary = color(0x1D5FBF, 0x7DB4FF)
+  static let onPrimary = color(0xFFFFFF, 0x06203F)
+  static let secondaryContainer = color(0xE2E7F0, 0x262C38)
+  static let onSecondaryContainer = color(0x1B2330, 0xDDE3EE)
+  static let errorContainer = color(0xFBDBD7, 0x6E1F18)
+  static let onErrorContainer = color(0x410E0B, 0xFFDAD5)
+  static let surface = color(0xF4F6FA, 0x0F1218)
+  static let onSurface = color(0x111827, 0xEEF0F5)
+  static let onSurfaceVariant = color(0x4B5565, 0xA3A9B8)
+  static let outline = color(0x6B7487, 0x7A8296)
+  static let outlineVariant = color(0xDCE1EB, 0x262C38)
 
   private static func color(_ light: UInt32, _ dark: UInt32) -> Color {
     Color(

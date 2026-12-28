@@ -21,8 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Default previous year in January and Previous/Next year navigation on `Year in review` and `Good things`.
 
 ### Changed
-- New look: Tasks' own green and amber palette in light and dark (no longer taken from the wallpaper), on the app and the home-screen widget; `dynamic_color` removed.
-- `Today`: summary card with the date, what is left and a habit progress ring; reminders grouped in cards; habits as round tick buttons.
+- New look: Tasks' own palette, blue-black neutrals with one blue accent, in light and dark (no longer taken from the wallpaper), on the app, its icon and the home-screen widgets; `dynamic_color` removed.
+- `Today` fits on about one phone screen: a date line instead of the summary card, one reminder list that shows the first 5 (`Show N more`), only the habits still open (`Show all`), and the Claude limits in one card that opens on a tap.
 - `Habits`: progress card, habit cards with streak and last-7-days dots (long-press a card to change its mark), filled 7-day grid.
 - `Upcoming`, `Someday` and `Done` show reminders in cards under readable date headings.
 

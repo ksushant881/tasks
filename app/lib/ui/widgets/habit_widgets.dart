@@ -254,7 +254,7 @@ class HabitTickButton extends StatelessWidget {
   }
 }
 
-/// Small uppercase section title with an optional count pill.
+/// Small section title with an optional count pill.
 class SectionTitle extends StatelessWidget {
   const SectionTitle({
     required this.title,
@@ -282,12 +282,9 @@ class SectionTitle extends StatelessWidget {
             const SizedBox(width: 6),
           ],
           Text(
-            title.toUpperCase(),
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: c,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.1,
-            ),
+            title,
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(color: c, fontWeight: FontWeight.w600),
           ),
           if (count != null) ...[
             const SizedBox(width: 8),

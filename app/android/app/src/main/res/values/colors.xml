@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_surface">#F5F7F6</color>
-    <color name="widget_on_surface_muted">#6F7976</color>
+    <color name="widget_surface">#FFFFFF</color>
+    <color name="widget_on_surface_muted">#4B5565</color>
 </resources>

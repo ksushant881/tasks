@@ -8,18 +8,28 @@ import '../../domain/reminders/reminder_groups.dart';
 import '../../domain/sync/models.dart';
 import '../clock_provider.dart';
 import '../providers.dart';
-import '../theme/app_theme.dart';
 import '../widgets/habit_widgets.dart';
 import '../widgets/reminder_tile.dart';
 import '../widgets/snackbar_helper.dart';
 import 'edit_screen.dart';
 
-/// Today start screen showing Overdue, Today, and today's habit chips.
-class TodayScreen extends ConsumerWidget {
+/// Today start screen, kept to about one phone screen: the first reminders,
+/// the habits still open and the Claude limits; the rest opens on a tap.
+class TodayScreen extends ConsumerStatefulWidget {
   const TodayScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<TodayScreen> createState() => _TodayScreenState();
+}
+
+class _TodayScreenState extends ConsumerState<TodayScreen> {
+  static const _shownReminders = 5;
+
+  bool _allReminders = false;
+  bool _allHabits = false;
+
+  @override
+  Widget build(BuildContext context) {
     final now = ref.watch(clockProvider)();
     final todayStr = formatIsoDate(now);
     final remindersAsync = ref.watch(groupedRemindersProvider);
@@ -43,14 +53,14 @@ class TodayScreen extends ConsumerWidget {
             if (e.date == todayStr) e.habitId: e.value,
         };
 
-        final hasReminders =
-            grouped.overdue.isNotEmpty ||
-            grouped.today.isNotEmpty ||
-            grouped.noDate.isNotEmpty;
-        final leftCount =
-            grouped.overdue.length +
-            grouped.today.length +
-            grouped.noDate.length;
+        final reminders = [
+          ...grouped.overdue,
+          ...grouped.today,
+          ...grouped.noDate,
+        ];
+        // One more row takes no more room than the button would.
+        final cut = !_allReminders && reminders.length > _shownReminders + 1;
+        final shown = cut ? reminders.take(_shownReminders) : reminders;
 
         final weekdayCode = _weekdayCode(now.weekday);
         final progress = countHabitProgress(
@@ -59,71 +69,70 @@ class TodayScreen extends ConsumerWidget {
           weekdayCode: weekdayCode,
         );
 
+        final openHabits = [
+          for (final h in habits)
+            if (!h.skipWeekdays.contains(weekdayCode) &&
+                !isHabitValueDone(h.kind, entryByHabit[h.id] ?? ''))
+              h,
+        ];
+        final shownHabits = _allHabits ? habits : openHabits;
+
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 104),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 104),
           children: [
-            _TodaySummaryCard(
+            _TodayHeader(
               now: now,
-              reminderSummary: leftCount > 0
-                  ? formatLeftSummary(
-                      leftCount: leftCount,
+              summary: reminders.isEmpty
+                  ? 'Nothing due'
+                  : formatLeftSummary(
+                      leftCount: reminders.length,
                       overdueCount: grouped.overdue.length,
-                    )
-                  : 'Nothing due',
-              habitsDone: progress.done,
-              habitsTotal: progress.total,
+                    ),
             ),
-            const SizedBox(height: 20),
-            if (!hasReminders)
-              _EmptyTodayState()
-            else ...[
-              if (grouped.overdue.isNotEmpty)
-                _ReminderGroup(
-                  title: 'Overdue',
-                  icon: Icons.error_outline,
-                  color: Theme.of(context).colorScheme.error,
-                  children: [
-                    for (final r in grouped.overdue)
-                      _buildTile(context, ref, r, todayStr),
-                  ],
-                ),
-              if (grouped.today.isNotEmpty)
-                _ReminderGroup(
-                  title: 'Today',
-                  icon: Icons.wb_sunny_outlined,
-                  children: [
-                    for (final r in grouped.today)
-                      _buildTile(context, ref, r, todayStr),
-                  ],
-                ),
-              if (grouped.noDate.isNotEmpty)
-                _ReminderGroup(
-                  title: 'No date',
-                  icon: Icons.inbox_outlined,
-                  children: [
-                    for (final r in grouped.noDate)
-                      _buildTile(context, ref, r, todayStr),
-                  ],
-                ),
-            ],
+            if (reminders.isNotEmpty)
+              ReminderCard(
+                children: [
+                  for (final r in shown) _buildTile(context, ref, r, todayStr),
+                  if (cut)
+                    TextButton(
+                      onPressed: () => setState(() => _allReminders = true),
+                      child: Text(
+                        'Show ${reminders.length - _shownReminders} more',
+                      ),
+                    ),
+                ],
+              ),
             if (habits.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              SectionTitle(
-                title: 'Habits today',
-                icon: Icons.track_changes,
-                count: progress.total - progress.done,
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${progress.done} of ${progress.total} habits done',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ),
+                  if (_allHabits || openHabits.length < habits.length)
+                    TextButton(
+                      onPressed: () => setState(() => _allHabits = !_allHabits),
+                      child: Text(_allHabits ? 'Show open' : 'Show all'),
+                    )
+                  else
+                    const SizedBox(height: 48),
+                ],
               ),
-              _TodayHabitStrip(
-                todayStr: todayStr,
-                weekdayCode: weekdayCode,
-                habits: habits,
-                entryByHabit: entryByHabit,
-                allEntries: entries,
-              ),
+              if (shownHabits.isNotEmpty)
+                _TodayHabitStrip(
+                  todayStr: todayStr,
+                  weekdayCode: weekdayCode,
+                  habits: shownHabits,
+                  marks: assignShortLabels(habits),
+                  entryByHabit: entryByHabit,
+                  allEntries: entries,
+                ),
             ],
             if (claude != null) ...[
               const SizedBox(height: 16),
-              const SectionTitle(title: 'Claude limits', icon: Icons.speed),
               _ClaudeCard(usage: claude, now: now),
             ],
           ],
@@ -186,212 +195,126 @@ class TodayScreen extends ConsumerWidget {
   }
 }
 
-class _TodaySummaryCard extends StatelessWidget {
-  const _TodaySummaryCard({
-    required this.now,
-    required this.reminderSummary,
-    required this.habitsDone,
-    required this.habitsTotal,
-  });
+class _TodayHeader extends StatelessWidget {
+  const _TodayHeader({required this.now, required this.summary});
 
   final DateTime now;
-  final String reminderSummary;
-  final int habitsDone;
-  final int habitsTotal;
-
-  static const _amber = Color(0xFFF4BE55);
+  final String summary;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final isLight = scheme.brightness == Brightness.light;
-    final base = isLight ? scheme.primary : scheme.primaryContainer;
-    final fg = isLight ? scheme.onPrimary : scheme.onPrimaryContainer;
-    final allDone = habitsTotal > 0 && habitsDone == habitsTotal;
-
-    final habitLine = habitsTotal == 0
-        ? 'No habits today'
-        : allDone
-        ? 'All habits done'
-        : '$habitsDone of $habitsTotal habits done';
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.xl - 4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadii.hero),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [base, Color.lerp(base, Colors.black, 0.28)!],
-        ),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  DateFormat('EEEE').format(now).toUpperCase(),
-                  style: text.labelMedium?.copyWith(
-                    color: fg.withValues(alpha: 0.75),
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  DateFormat('d MMMM').format(now),
-                  style: text.headlineMedium?.copyWith(color: fg),
-                ),
-                const SizedBox(height: 12),
-                _SummaryLine(
-                  icon: Icons.notifications_none_rounded,
-                  text: reminderSummary,
-                  color: fg,
-                ),
-                const SizedBox(height: 4),
-                _SummaryLine(
-                  icon: allDone
-                      ? Icons.local_fire_department_rounded
-                      : Icons.track_changes,
-                  text: habitLine,
-                  color: fg,
-                ),
-              ],
-            ),
-          ),
-          if (habitsTotal > 0) ...[
-            const SizedBox(width: 12),
-            ProgressRing(
-              progress: habitsDone / habitsTotal,
-              color: _amber,
-              trackColor: fg.withValues(alpha: 0.18),
-              size: 76,
-              strokeWidth: 8,
-              child: Text(
-                '$habitsDone/$habitsTotal',
-                style: text.titleMedium?.copyWith(
-                  color: fg,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _SummaryLine extends StatelessWidget {
-  const _SummaryLine({
-    required this.icon,
-    required this.text,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 16, color: color.withValues(alpha: 0.85)),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: color.withValues(alpha: 0.92)),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ReminderGroup extends StatelessWidget {
-  const _ReminderGroup({
-    required this.title,
-    required this.icon,
-    required this.children,
-    this.color,
-  });
-
-  final String title;
-  final IconData icon;
-  final Color? color;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 12,
         children: [
-          SectionTitle(
-            title: title,
-            icon: icon,
-            color: color,
-            count: children.length,
+          Text(DateFormat('EEEE, d MMMM').format(now), style: text.bodyMedium),
+          Text(
+            summary,
+            style: text.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
-          ReminderCard(children: children),
         ],
       ),
     );
   }
 }
 
-class _ClaudeCard extends StatelessWidget {
+/// Both Claude limits side by side; a tap opens the resets and the advice.
+class _ClaudeCard extends StatefulWidget {
   const _ClaudeCard({required this.usage, required this.now});
 
   final ClaudeUsage usage;
   final DateTime now;
 
   @override
+  State<_ClaudeCard> createState() => _ClaudeCardState();
+}
+
+class _ClaudeCardState extends State<_ClaudeCard> {
+  bool _open = false;
+
+  @override
   Widget build(BuildContext context) {
+    final usage = widget.usage;
+    final now = widget.now;
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final muted = text.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
+    final limits = [('5 hours', usage.session), ('Week', usage.week)];
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final (name, limit) in [
-              ('5 hours', usage.session),
-              ('Week', usage.week),
-            ]) ...[
-              Text('$name: ${limit.leftAt(now)}% left', style: text.titleSmall),
-              const SizedBox(height: 6),
-              ExcludeSemantics(
-                child: _LimitBar(
-                  left: limit.leftAt(now) / 100,
-                  timeLeft: limit.isResetBy(now) ? 1 : limit.timeLeftAt(now),
-                  color: switch (usage.pace(limit, now)) {
-                    ClaudePace.slow => scheme.tertiary,
-                    ClaudePace.fast => scheme.error,
-                    _ => scheme.primary,
-                  },
-                ),
+      child: InkWell(
+        onTap: () => setState(() => _open = !_open),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Claude limits', style: text.titleSmall),
+                  ),
+                  Icon(
+                    _open ? Icons.expand_less : Icons.expand_more,
+                    size: 20,
+                    color: scheme.onSurfaceVariant,
+                    semanticLabel: _open ? 'Show less' : 'Show more',
+                  ),
+                ],
               ),
-              const SizedBox(height: 4),
-              if (usage.paceText(limit, now) case final pace?)
-                Text(pace, style: text.bodyMedium),
-              Text(ClaudeUsage.resetText(limit, now), style: muted),
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (i, (name, limit)) in limits.indexed) ...[
+                    if (i > 0) const SizedBox(width: 20),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('$name: ${limit.leftAt(now)}% left'),
+                          const SizedBox(height: 4),
+                          ExcludeSemantics(
+                            child: _LimitBar(
+                              left: limit.leftAt(now) / 100,
+                              timeLeft: limit.isResetBy(now)
+                                  ? 1
+                                  : limit.timeLeftAt(now),
+                              color: switch (usage.pace(limit, now)) {
+                                ClaudePace.slow => scheme.tertiary,
+                                ClaudePace.fast => scheme.error,
+                                _ => scheme.primary,
+                              },
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(usage.shortPace(limit, now), style: muted),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (_open) ...[
+                for (final (name, limit) in limits) ...[
+                  const SizedBox(height: 12),
+                  if (usage.paceText(limit, now) case final pace?)
+                    Text('$name: $pace', style: text.bodyMedium),
+                  Text(
+                    '$name ${ClaudeUsage.resetText(limit, now)}',
+                    style: muted,
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Text('Line on the bar: time left', style: muted),
+                Text(usage.footer(now), style: muted),
+              ],
             ],
-            Text('Line on the bar: time left', style: muted),
-            Text(usage.footer(now), style: muted),
-          ],
+          ),
         ),
       ),
     );
@@ -438,54 +361,12 @@ class _LimitBar extends StatelessWidget {
   }
 }
 
-class _EmptyTodayState extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
-          child: Column(
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.check_rounded,
-                  size: 32,
-                  color: scheme.onPrimaryContainer,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Nothing due today',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                'Enjoy the free time.',
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _TodayHabitStrip extends ConsumerWidget {
   const _TodayHabitStrip({
     required this.todayStr,
     required this.weekdayCode,
     required this.habits,
+    required this.marks,
     required this.entryByHabit,
     required this.allEntries,
   });
@@ -493,17 +374,17 @@ class _TodayHabitStrip extends ConsumerWidget {
   final String todayStr;
   final String weekdayCode;
   final List<Habit> habits;
+  final Map<String, String> marks;
   final Map<String, String> entryByHabit;
   final List<HabitEntry> allEntries;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final marks = assignShortLabels(habits);
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 16, 8, 12),
+        padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
         child: LayoutBuilder(
           builder: (context, constraints) {
             // Even columns of at least 72 dp so wrapped rows line up.

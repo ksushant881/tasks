@@ -34,26 +34,15 @@ class ReminderTile extends StatelessWidget {
 
     final badgeText = _formatBadge(isOverdue);
     final hasTime = !isOverdue && reminder.remindTime != null;
-    final Color badgeBg;
-    final Color badgeFg;
-    if (isOverdue) {
-      badgeBg = scheme.errorContainer;
-      badgeFg = scheme.onErrorContainer;
-    } else if (hasTime) {
-      badgeBg = scheme.tertiaryContainer;
-      badgeFg = scheme.onTertiaryContainer;
-    } else {
-      badgeBg = scheme.surfaceContainerHigh;
-      badgeFg = scheme.onSurfaceVariant;
-    }
+    final badgeColor = isOverdue ? scheme.error : scheme.onSurfaceVariant;
 
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
+        constraints: const BoxConstraints(minHeight: 48),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, 6, 14, 6),
+          padding: const EdgeInsets.fromLTRB(4, 0, 16, 0),
           child: Row(
             children: [
               Semantics(
@@ -79,30 +68,14 @@ class ReminderTile extends StatelessWidget {
               ),
               if (badgeText != null) ...[
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (hasTime) ...[
-                        Icon(Icons.schedule_rounded, size: 13, color: badgeFg),
-                        const SizedBox(width: 4),
-                      ],
-                      Text(
-                        badgeText,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: badgeFg,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
+                if (hasTime) ...[
+                  Icon(Icons.schedule_rounded, size: 14, color: badgeColor),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  badgeText,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: badgeColor,
                   ),
                 ),
               ],

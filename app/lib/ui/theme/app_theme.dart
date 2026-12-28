@@ -17,81 +17,81 @@ abstract final class AppRadii {
   static const double sheet = 28;
 }
 
-/// Tasks' own palette: deep green with a warm amber accent, in light and dark.
+/// Tasks' own palette: blue-black neutrals with one clear blue, in light and dark.
 class AppTheme {
-  static const Color brandGreen = Color(0xFF2E6B5E);
+  static const Color brandBlue = Color(0xFF1D5FBF);
 
   static final ColorScheme lightScheme =
       ColorScheme.fromSeed(
-        seedColor: brandGreen,
+        seedColor: brandBlue,
         brightness: Brightness.light,
       ).copyWith(
-        primary: const Color(0xFF1F5C4F),
+        primary: const Color(0xFF1D5FBF),
         onPrimary: const Color(0xFFFFFFFF),
-        primaryContainer: const Color(0xFFCDEBE1),
-        onPrimaryContainer: const Color(0xFF0B2E26),
-        secondary: const Color(0xFF4A635B),
+        primaryContainer: const Color(0xFFD5E4FA),
+        onPrimaryContainer: const Color(0xFF0B2A57),
+        secondary: const Color(0xFF4B5565),
         onSecondary: const Color(0xFFFFFFFF),
-        secondaryContainer: const Color(0xFFDDE8E3),
-        onSecondaryContainer: const Color(0xFF13201C),
-        tertiary: const Color(0xFF7A5200),
+        secondaryContainer: const Color(0xFFE2E7F0),
+        onSecondaryContainer: const Color(0xFF1B2330),
+        tertiary: const Color(0xFF8A5A00),
         onTertiary: const Color(0xFFFFFFFF),
-        tertiaryContainer: const Color(0xFFFFE2AE),
-        onTertiaryContainer: const Color(0xFF281900),
-        error: const Color(0xFFB3261E),
+        tertiaryContainer: const Color(0xFFFBE3B8),
+        onTertiaryContainer: const Color(0xFF2A1A00),
+        error: const Color(0xFFC4281C),
         onError: const Color(0xFFFFFFFF),
-        errorContainer: const Color(0xFFFCDAD6),
+        errorContainer: const Color(0xFFFBDBD7),
         onErrorContainer: const Color(0xFF410E0B),
-        surface: const Color(0xFFF3F6F4),
-        onSurface: const Color(0xFF101815),
-        onSurfaceVariant: const Color(0xFF55635D),
+        surface: const Color(0xFFF4F6FA),
+        onSurface: const Color(0xFF111827),
+        onSurfaceVariant: const Color(0xFF4B5565),
         surfaceContainerLowest: const Color(0xFFFFFFFF),
         surfaceContainerLow: const Color(0xFFFFFFFF),
-        surfaceContainer: const Color(0xFFEAF0ED),
-        surfaceContainerHigh: const Color(0xFFE3EAE6),
-        surfaceContainerHighest: const Color(0xFFDCE4E0),
-        outline: const Color(0xFF73807A),
-        outlineVariant: const Color(0xFFD3DBD7),
-        inverseSurface: const Color(0xFF26302C),
-        onInverseSurface: const Color(0xFFEDF3F0),
-        inversePrimary: const Color(0xFF7FD6B8),
+        surfaceContainer: const Color(0xFFEDF0F6),
+        surfaceContainerHigh: const Color(0xFFE7EBF3),
+        surfaceContainerHighest: const Color(0xFFDFE4EE),
+        outline: const Color(0xFF6B7487),
+        outlineVariant: const Color(0xFFDCE1EB),
+        inverseSurface: const Color(0xFF1F2632),
+        onInverseSurface: const Color(0xFFEEF0F5),
+        inversePrimary: const Color(0xFF7DB4FF),
         surfaceTint: const Color(0x00000000),
       );
 
   static final ColorScheme darkScheme =
       ColorScheme.fromSeed(
-        seedColor: brandGreen,
+        seedColor: brandBlue,
         brightness: Brightness.dark,
       ).copyWith(
-        primary: const Color(0xFF7FD6B8),
-        onPrimary: const Color(0xFF00382B),
-        primaryContainer: const Color(0xFF1F5C4F),
-        onPrimaryContainer: const Color(0xFFCDEBE1),
-        secondary: const Color(0xFFB1CCC2),
-        onSecondary: const Color(0xFF1D352E),
-        secondaryContainer: const Color(0xFF2A3A35),
-        onSecondaryContainer: const Color(0xFFDDE8E3),
-        tertiary: const Color(0xFFF4BE55),
-        onTertiary: const Color(0xFF281900),
-        tertiaryContainer: const Color(0xFF5C3F00),
-        onTertiaryContainer: const Color(0xFFFFE2AE),
-        error: const Color(0xFFFF9B8A),
-        onError: const Color(0xFF5C0F08),
-        errorContainer: const Color(0xFF7A1D14),
-        onErrorContainer: const Color(0xFFFFDAD4),
-        surface: const Color(0xFF0D1311),
-        onSurface: const Color(0xFFEDF3F0),
-        onSurfaceVariant: const Color(0xFF9DADA6),
-        surfaceContainerLowest: const Color(0xFF090E0C),
-        surfaceContainerLow: const Color(0xFF131B18),
-        surfaceContainer: const Color(0xFF17201D),
-        surfaceContainerHigh: const Color(0xFF1E2925),
-        surfaceContainerHighest: const Color(0xFF26332E),
-        outline: const Color(0xFF6B7A74),
-        outlineVariant: const Color(0xFF2A3833),
-        inverseSurface: const Color(0xFFEDF3F0),
-        onInverseSurface: const Color(0xFF17201D),
-        inversePrimary: const Color(0xFF1F5C4F),
+        primary: const Color(0xFF7DB4FF),
+        onPrimary: const Color(0xFF06203F),
+        primaryContainer: const Color(0xFF223A5C),
+        onPrimaryContainer: const Color(0xFFD9E7FD),
+        secondary: const Color(0xFFB4BED0),
+        onSecondary: const Color(0xFF1B2330),
+        secondaryContainer: const Color(0xFF262C38),
+        onSecondaryContainer: const Color(0xFFDDE3EE),
+        tertiary: const Color(0xFFF0B45A),
+        onTertiary: const Color(0xFF2A1A00),
+        tertiaryContainer: const Color(0xFF573C08),
+        onTertiaryContainer: const Color(0xFFFBE3B8),
+        error: const Color(0xFFFF8579),
+        onError: const Color(0xFF4F0D07),
+        errorContainer: const Color(0xFF6E1F18),
+        onErrorContainer: const Color(0xFFFFDAD5),
+        surface: const Color(0xFF0F1218),
+        onSurface: const Color(0xFFEEF0F5),
+        onSurfaceVariant: const Color(0xFFA3A9B8),
+        surfaceContainerLowest: const Color(0xFF0B0D12),
+        surfaceContainerLow: const Color(0xFF141821),
+        surfaceContainer: const Color(0xFF181C25),
+        surfaceContainerHigh: const Color(0xFF202632),
+        surfaceContainerHighest: const Color(0xFF2A313E),
+        outline: const Color(0xFF7A8296),
+        outlineVariant: const Color(0xFF262C38),
+        inverseSurface: const Color(0xFFEEF0F5),
+        onInverseSurface: const Color(0xFF181C25),
+        inversePrimary: const Color(0xFF1D5FBF),
         surfaceTint: const Color(0x00000000),
       );
 
@@ -101,7 +101,7 @@ class AppTheme {
   /// Builds the dark theme.
   static ThemeData dark() => _buildTheme(darkScheme);
 
-  /// Fill colour for cards: white on light, a raised green-black on dark.
+  /// Fill colour for cards: white on light, a raised step on dark.
   static Color cardColor(ColorScheme s) => s.brightness == Brightness.light
       ? s.surfaceContainerLowest
       : s.surfaceContainer;
