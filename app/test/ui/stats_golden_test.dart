@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:tasks/domain/claude/claude_usage.dart';
 import 'package:tasks/domain/reminders/reminder_groups.dart';
 import 'package:tasks/domain/sync/models.dart';
 import 'package:tasks/ui/clock_provider.dart';
@@ -58,6 +59,26 @@ List<Override> _statsOverrides() {
     }
   }
 
+  for (final (date, used) in [
+    ('2026-12-05', '58'),
+    ('2026-12-12', '84'),
+    ('2026-12-19', '45'), // running week
+  ]) {
+    entries.add(
+      HabitEntry(
+        date: date,
+        habitId: ClaudeWeeks.habitId,
+        value: used,
+        updatedAt: 1,
+      ),
+    );
+  }
+  final usage = ClaudeUsage(
+    session: const ClaudeLimit(0, null, Duration(hours: 5)),
+    week: ClaudeLimit(45, DateTime(2026, 12, 19, 12), const Duration(days: 7)),
+    checkedAt: fixedTestNow,
+  );
+
   final reminders = <Reminder>[
     for (var i = 0; i < 12; i++)
       Reminder(
@@ -76,7 +97,7 @@ List<Override> _statsOverrides() {
     liveRemindersProvider.overrideWith((_) => Stream.value(reminders)),
     voiceNotesProvider.overrideWith((ref) => true),
     activeHabitsProvider.overrideWith((_) => Stream.value(habits)),
-    claudeUsageProvider.overrideWith((_) => Stream.value(null)),
+    claudeUsageProvider.overrideWith((_) => Stream.value(usage)),
     habitEntriesProvider.overrideWith((_) => Stream.value(entries)),
     liveJournalEntriesProvider.overrideWith((_) => Stream.value(const [])),
   ];

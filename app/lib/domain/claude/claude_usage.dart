@@ -173,3 +173,44 @@ class ClaudeUsage {
     return '${days[t.weekday - 1]} ${t.day} ${months[t.month - 1]} $time';
   }
 }
+
+/// How much of the weekly limit was used in each finished week.
+class ClaudeWeeks {
+  const ClaudeWeeks(this.finished);
+
+  /// Entries dated by the day the week was reset, value = percent used
+  /// (`cmd/tasks-vault/claude.go`).
+  static const habitId = 'claude-week';
+
+  /// The last [max] finished weeks; the running one is in [current].
+  factory ClaudeWeeks.from(
+    Iterable<HabitEntry> entries,
+    ClaudeUsage? current,
+    DateTime now, {
+    int max = 8,
+  }) {
+    final today = formatIsoDate(now);
+    final reset = current?.week.resetsAt;
+    final endsLaterToday =
+        reset != null && reset.isAfter(now) && formatIsoDate(reset) == today;
+    final weeks = [
+      for (final e in entries)
+        if (e.habitId == habitId &&
+            (e.date.compareTo(today) < 0 || e.date == today && !endsLaterToday))
+          if ((DateTime.tryParse(e.date), int.tryParse(e.value)) case (
+            final day?,
+            final used?,
+          ))
+            (resetDay: day, used: used.clamp(0, 100)),
+    ]..sort((a, b) => b.resetDay.compareTo(a.resetDay));
+    return ClaudeWeeks(weeks.take(max).toList());
+  }
+
+  /// Newest first.
+  final List<({DateTime resetDay, int used})> finished;
+
+  /// Average percent used; null before the first week is over.
+  int? get averageUsed => finished.isEmpty
+      ? null
+      : (finished.fold(0, (sum, w) => sum + w.used) / finished.length).round();
+}

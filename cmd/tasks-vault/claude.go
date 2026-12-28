@@ -14,7 +14,10 @@ import (
 	"github.com/ksushant881/tasks/internal/syncmodel"
 )
 
-const claudeUsageHabitID = "claude-usage"
+const (
+	claudeUsageHabitID = "claude-usage"
+	claudeWeekHabitID  = "claude-week"
+)
 
 var (
 	claudeLimitRegex = regexp.MustCompile(`(?m)^Current (session|week \(all models\)): (\d{1,3})% used(.*)$`)
@@ -62,6 +65,24 @@ func claudeUsageHabit(text string, now time.Time) (syncmodel.Habit, error) {
 		SkipWeekdays: []string{},
 		UpdatedAt:    now.UnixMilli(),
 	}, nil
+}
+
+// claudeWeekEntries keeps the percent used of the week under the date of its
+// reset. Every sync overwrites it, so the last value before the reset stays as
+// the result of that week. Empty when the week has not started.
+func claudeWeekEntries(usage syncmodel.Habit, now time.Time) []syncmodel.HabitEntry {
+	n := strings.Fields(usage.Name)
+	reset, err := strconv.ParseInt(n[3], 10, 64)
+	if err != nil || reset == 0 {
+		return nil
+	}
+	return []syncmodel.HabitEntry{{
+		// Rounded: the same reset can be read a minute earlier or later.
+		Date:      time.Unix(reset, 0).Round(10 * time.Minute).In(now.Location()).Format("2006-01-02"),
+		HabitID:   claudeWeekHabitID,
+		Value:     n[2],
+		UpdatedAt: now.UnixMilli(),
+	}}
 }
 
 // claudeReset reads "resets Dec 28, 10:30pm (Asia/Kolkata)"; 0 when a limit has

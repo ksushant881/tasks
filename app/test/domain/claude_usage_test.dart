@@ -132,4 +132,39 @@ void main() {
     expect(parse('Something else'), isNull);
     expect(ClaudeUsage.fromHabits(const []), isNull);
   });
+
+  test('finished weeks: newest first, without the running one', () {
+    HabitEntry week(String date, String used) => HabitEntry(
+      date: date,
+      habitId: 'claude-week',
+      value: used,
+      updatedAt: 1,
+    );
+    final entries = [
+      week('2026-12-19', '60'),
+      week('2026-12-26', '85'),
+      week('2027-01-02', '31'),
+      const HabitEntry(
+        date: '2026-12-20',
+        habitId: 'swim',
+        value: '7',
+        updatedAt: 1,
+      ),
+    ];
+    final u = parse(name)!;
+    ClaudeWeeks at(DateTime now, {ClaudeUsage? usage, int max = 8}) =>
+        ClaudeWeeks.from(entries, usage ?? u, now, max: max);
+
+    expect([for (final w in at(checked).finished) w.used], [85, 60]);
+    expect(at(checked).averageUsed, 73);
+    expect(at(checked, max: 1).averageUsed, 85);
+
+    // On the reset day the week counts once the reset has passed.
+    expect(at(DateTime(2027, 1, 2, 12)).finished.length, 2);
+    expect(at(DateTime(2027, 1, 2, 12, 30)).finished.length, 3);
+    final next = parse('0 0 1 ${s(DateTime(2027, 1, 9, 12, 30))}')!;
+    expect(at(DateTime(2027, 1, 2, 13), usage: next).finished.length, 3);
+
+    expect(ClaudeWeeks.from(const [], u, checked).averageUsed, isNull);
+  });
 }

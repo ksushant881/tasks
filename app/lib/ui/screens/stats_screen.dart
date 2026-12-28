@@ -3,11 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../domain/claude/claude_usage.dart';
 import '../../domain/stats/stats.dart';
 import '../../domain/sync/models.dart';
-import '../../domain/wake/wake_rules.dart';
 import '../clock_provider.dart';
 import '../providers.dart';
+import '../widgets/habit_widgets.dart';
 import 'year_in_review_screen.dart';
 
 /// Personal statistics screen for habits, weight, and reminders.
@@ -27,7 +28,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     final habitsAsync = ref.watch(activeHabitsProvider);
     final entriesAsync = ref.watch(habitEntriesProvider);
     final remindersAsync = ref.watch(liveRemindersProvider);
-    final settingsCfg = ref.watch(settingsStateProvider).valueOrNull;
+    final claude = ref.watch(claudeUsageProvider).valueOrNull;
 
     final habits = habitsAsync.valueOrNull ?? const <Habit>[];
     final entries = entriesAsync.valueOrNull ?? const <HabitEntry>[];
@@ -38,18 +39,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
       entries: entries,
       now: now,
     );
-    final wakeActive =
-        settingsCfg != null &&
-        isWakeFeatureActive(
-          enabled: settingsCfg.wakeEnabled,
-          wakeHabitId: settingsCfg.wakeHabitId,
-          habits: habits,
-        );
-    final wakeHabitStats = wakeActive
-        ? habitStats
-              .where((s) => s.habit.id == settingsCfg.wakeHabitId)
-              .firstOrNull
-        : null;
+    final claudeWeeks = ClaudeWeeks.from(entries, claude, now);
     final weightHabit = habits.where((h) => h.kind == 'number').firstOrNull;
     final weightStats = weightHabit == null
         ? null
@@ -65,79 +55,201 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
-        Row(
-          children: [
-            Text('Overview', style: Theme.of(context).textTheme.headlineSmall),
-            const Spacer(),
-            OutlinedButton.icon(
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => YearInReviewScreen(year: reviewYear),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.auto_awesome, size: 18),
-              label: Text('Year $reviewYear'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        if (wakeHabitStats != null) ...[
-          _WakeUpStatsCard(stats: wakeHabitStats),
-          const SizedBox(height: 16),
+        if (claude != null || claudeWeeks.finished.isNotEmpty) ...[
+          const SectionTitle(title: 'Claude weekly limit'),
+          _ClaudeWeeksCard(usage: claude, weeks: claudeWeeks, now: now),
+          const SizedBox(height: 24),
         ],
-        Text('Habits', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        if (habitStats.isEmpty)
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('No check habits yet.'),
-            ),
-          )
-        else
-          for (final hs in habitStats) _HabitStatCard(stats: hs),
-        const SizedBox(height: 16),
-        Text('Weight', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
+        const SectionTitle(title: 'Habits, last 30 days'),
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: habitStats.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text('No check habits yet.'),
+                  )
+                : Column(
+                    children: [
+                      for (final hs in habitStats)
+                        _HabitRow(key: ValueKey(hs.habit.id), stats: hs),
+                    ],
+                  ),
+          ),
+        ),
+        const SizedBox(height: 24),
+        const SectionTitle(title: 'Weight'),
         _WeightSection(
           stats: weightStats,
           rangeDays: _weightRangeDays,
           onRangeChanged: (days) => setState(() => _weightRangeDays = days),
         ),
-        const SizedBox(height: 16),
-        Text('Reminders', style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
+        const SizedBox(height: 24),
+        const SectionTitle(title: 'Reminders'),
         _ReminderSection(stats: reminderStats),
+        const SizedBox(height: 24),
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            title: Text('Year $reviewYear'),
+            subtitle: const Text('Year in review'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => YearInReviewScreen(year: reviewYear),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
 }
 
-class _WakeUpStatsCard extends StatelessWidget {
-  const _WakeUpStatsCard({required this.stats});
+/// A name, a bar and a percentage on one line.
+class _BarRow extends StatelessWidget {
+  const _BarRow({
+    required this.label,
+    required this.percent,
+    this.color,
+    this.trailing,
+  });
 
-  final HabitStats stats;
+  final String label;
+
+  /// Null when there is nothing to count yet.
+  final int? percent;
+  final Color? color;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
-    final pct30 = stats.last30Pct == null
-        ? '—'
-        : '${(stats.last30Pct! * 100).round()}%';
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    return Row(
+      children: [
+        SizedBox(
+          width: scaler.scale(96),
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: ExcludeSemantics(
+            child: LinearProgressIndicator(
+              value: (percent ?? 0) / 100,
+              minHeight: 8,
+              borderRadius: BorderRadius.circular(4),
+              color: color ?? scheme.primary,
+              backgroundColor: scheme.surfaceContainerHighest,
+            ),
+          ),
+        ),
+        SizedBox(
+          width: scaler.scale(52),
+          child: Text(
+            percent == null ? '–' : '$percent%',
+            textAlign: TextAlign.end,
+            style: text.titleSmall?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+        ?trailing,
+      ],
+    );
+  }
+}
+
+/// A big number with what it means below.
+class _Figure extends StatelessWidget {
+  const _Figure({required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return MergeSemantics(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(value, style: text.headlineSmall),
+          Text(
+            label,
+            style: text.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// How much of the weekly Claude limit gets used, week by week.
+class _ClaudeWeeksCard extends StatelessWidget {
+  const _ClaudeWeeksCard({
+    required this.usage,
+    required this.weeks,
+    required this.now,
+  });
+
+  final ClaudeUsage? usage;
+  final ClaudeWeeks weeks;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final average = weeks.averageUsed;
+    final count = weeks.finished.length;
+    final week = usage?.week;
+    final running = week != null && !week.isResetBy(now) ? week : null;
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Wake-up', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 6),
-            Text(
-              'Streak: ${stats.currentStreak}d (best ${stats.bestStreak}d) · '
-              '30d: $pct30 · Most missed: ${stats.mostMissedWeekday ?? '—'}',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
+            if (average != null)
+              _Figure(
+                value: '$average% used',
+                label: count == 1
+                    ? 'Last week. ${100 - average}% went unused'
+                    : 'Average of the last $count weeks. '
+                          '${100 - average}% went unused',
+              )
+            else
+              _Figure(
+                value: '${running?.used ?? 0}% used so far',
+                label: 'The first result comes when this week ends',
+              ),
+            const SizedBox(height: 16),
+            if (running != null) ...[
+              _BarRow(
+                label: 'This week',
+                percent: running.used.clamp(0, 100),
+                color: scheme.tertiary,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                usage!.paceText(running, now) ??
+                    'Week ${ClaudeUsage.resetText(running, now)}',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
+            for (final w in weeks.finished) ...[
+              const SizedBox(height: 12),
+              _BarRow(
+                label: 'To ${DateFormat('d MMM').format(w.resetDay)}',
+                percent: w.used,
+              ),
+            ],
           ],
         ),
       ),
@@ -145,50 +257,98 @@ class _WakeUpStatsCard extends StatelessWidget {
   }
 }
 
-class _HabitStatCard extends StatelessWidget {
-  const _HabitStatCard({required this.stats});
+/// One habit on one line; a tap opens its streaks and this month's calendar.
+class _HabitRow extends StatefulWidget {
+  const _HabitRow({required this.stats, super.key});
 
   final HabitStats stats;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    String pct(double? v) => v == null ? '–' : '${(v * 100).round()}%';
-    final weekPct = pct(stats.weekPct);
-    final monthPct = pct(stats.monthPct);
-    final last30Pct = pct(stats.last30Pct);
-    final missed = stats.mostMissedWeekday ?? 'None';
+  State<_HabitRow> createState() => _HabitRowState();
+}
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${stats.habit.name}: $weekPct this week, streak ${stats.currentStreak}d',
-              style: theme.textTheme.titleSmall,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Streak: ${stats.currentStreak}d (best ${stats.bestStreak}d) · '
-              'Month: $monthPct · 30d: $last30Pct · Most missed: $missed',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
+class _HabitRowState extends State<_HabitRow> {
+  bool _open = false;
+
+  static const _weekdays = {
+    'MON': 'Mondays',
+    'TUE': 'Tuesdays',
+    'WED': 'Wednesdays',
+    'THU': 'Thursdays',
+    'FRI': 'Fridays',
+    'SAT': 'Saturdays',
+    'SUN': 'Sundays',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final stats = widget.stats;
+    final scheme = Theme.of(context).colorScheme;
+    int? pct(double? v) => v == null ? null : (v * 100).round();
+    final missed = _weekdays[stats.mostMissedWeekday];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          onTap: () => setState(() => _open = !_open),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: _BarRow(
+              label: stats.habit.name,
+              percent: pct(stats.last30Pct),
+              trailing: Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Icon(
+                  _open ? Icons.expand_less : Icons.expand_more,
+                  size: 20,
+                  color: scheme.onSurfaceVariant,
+                  semanticLabel: _open ? 'Show less' : 'Show more',
+                ),
               ),
             ),
-            const SizedBox(height: 10),
-            _MonthHeatmap(cells: stats.heatmap),
-            const SizedBox(height: 6),
-            const _HeatmapLegend(),
-          ],
+          ),
         ),
-      ),
+        if (_open)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final (value, label) in [
+                      (_days(stats.currentStreak), 'Streak now'),
+                      (_days(stats.bestStreak), 'Best streak'),
+                      (
+                        stats.weekPct == null ? '–' : '${pct(stats.weekPct)}%',
+                        'This week',
+                      ),
+                    ])
+                      Expanded(
+                        child: _Figure(value: value, label: label),
+                      ),
+                  ],
+                ),
+                if (missed != null) ...[
+                  const SizedBox(height: 12),
+                  Text('Missed most often on $missed'),
+                ],
+                const SizedBox(height: 16),
+                _MonthCalendar(cells: stats.heatmap),
+                const SizedBox(height: 12),
+                const _CalendarLegend(),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
+
+String _days(num n) =>
+    '${n == n.roundToDouble() ? n.round() : n} ${n == 1 ? 'day' : 'days'}';
 
 /// Weight line chart on a date axis: a missing day breaks the daily line
 /// instead of being drawn over.
@@ -338,84 +498,95 @@ Color _heatColor(ColorScheme scheme, String state) {
   }
 }
 
-class _HeatmapLegend extends StatelessWidget {
-  const _HeatmapLegend();
+class _CalendarLegend extends StatelessWidget {
+  const _CalendarLegend();
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final style = theme.textTheme.labelSmall?.copyWith(
-      color: scheme.onSurfaceVariant,
-    );
-    Widget item(String state, String label) => Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(
-            color: _heatColor(scheme, state),
-            borderRadius: BorderRadius.circular(2),
-            border: Border.all(color: scheme.outlineVariant, width: 0.5),
-          ),
-        ),
-        const SizedBox(width: 4),
-        Text(label, style: style),
-      ],
-    );
+    final scheme = Theme.of(context).colorScheme;
     return Wrap(
       spacing: 12,
       runSpacing: 4,
       children: [
-        item('done', 'Done'),
-        item('missed', 'Missed'),
-        item('skip', 'Skip'),
-        item('none', 'Not yet / no data'),
+        for (final (state, label) in const [
+          ('done', 'Done'),
+          ('missed', 'Missed'),
+          ('skip', 'Day off'),
+        ])
+          _LegendDot(color: _heatColor(scheme, state), label: label),
       ],
     );
   }
 }
 
-class _MonthHeatmap extends StatelessWidget {
-  const _MonthHeatmap({required this.cells});
+/// This month as a calendar, Monday first; days without data have no colour.
+class _MonthCalendar extends StatelessWidget {
+  const _MonthCalendar({required this.cells});
 
   final List<HeatmapCell> cells;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final maxWeek = cells.isEmpty
-        ? 0
-        : cells.map((c) => c.weekIndex).reduce((a, b) => a > b ? a : b);
-    final grid = <int, Map<int, HeatmapCell>>{};
-    for (final c in cells) {
-      grid.putIfAbsent(c.weekday, () => {})[c.weekIndex] = c;
-    }
+    final label = Theme.of(context).textTheme.labelMedium;
+    final byPlace = {for (final c in cells) (c.weekIndex, c.weekday): c};
+    final weeks = cells.isEmpty ? 0 : cells.last.weekIndex + 1;
 
-    Color colorFor(String state) => _heatColor(scheme, state);
+    Widget day(HeatmapCell c) {
+      final (background, foreground) = switch (c.state) {
+        'done' => (_heatColor(scheme, c.state), scheme.onPrimary),
+        'missed' => (_heatColor(scheme, c.state), scheme.onErrorContainer),
+        'skip' => (_heatColor(scheme, c.state), scheme.onSurfaceVariant),
+        _ => (Colors.transparent, scheme.onSurfaceVariant),
+      };
+      return Container(
+        height: 32,
+        margin: const EdgeInsets.all(2),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(
+          '${c.date.day}',
+          semanticsLabel: switch (c.state) {
+            'done' || 'missed' => '${c.date.day} ${c.state}',
+            'skip' => '${c.date.day} day off',
+            _ => null,
+          },
+          style: label?.copyWith(color: foreground),
+        ),
+      );
+    }
 
     return Column(
       children: [
-        for (var wd = 1; wd <= 7; wd++)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 1.5),
-            child: Row(
-              children: [
-                for (var w = 0; w <= maxWeek; w++)
-                  Container(
-                    width: 14,
-                    height: 14,
-                    margin: const EdgeInsets.only(right: 4),
-                    decoration: BoxDecoration(
-                      color: grid[wd]?[w] != null
-                          ? colorFor(grid[wd]![w]!.state)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
+        Row(
+          children: [
+            for (final d in const ['M', 'T', 'W', 'T', 'F', 'S', 'S'])
+              Expanded(
+                child: ExcludeSemantics(
+                  child: Text(
+                    d,
+                    textAlign: TextAlign.center,
+                    style: label?.copyWith(color: scheme.onSurfaceVariant),
                   ),
-              ],
-            ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        for (var w = 0; w < weeks; w++)
+          Row(
+            children: [
+              for (var wd = 1; wd <= 7; wd++)
+                Expanded(
+                  child: switch (byPlace[(w, wd)]) {
+                    final c? => day(c),
+                    null => const SizedBox.shrink(),
+                  },
+                ),
+            ],
           ),
       ],
     );
@@ -439,42 +610,46 @@ class _WeightSection extends StatelessWidget {
     final scheme = theme.colorScheme;
     final pts = stats?.points ?? const <WeightPoint>[];
 
-    String deltaText(double? d) {
-      if (d == null) return '–';
-      final sign = d >= 0 ? '+' : '';
-      return '$sign${d.toStringAsFixed(2)} kg';
-    }
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+    final changes = [
+      for (final (change, days) in [
+        (stats?.change7d, 7),
+        (stats?.change30d, 30),
+      ])
+        if (change != null)
+          '${change < 0 ? '−' : '+'}${change.abs().toStringAsFixed(2)} kg '
+              'in $days days',
+    ];
 
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              pts.isEmpty
-                  ? 'No weight entries in the last $rangeDays days'
-                  : 'Latest ${pts.last.value.toStringAsFixed(2)} kg · '
-                        '7d: ${deltaText(stats?.change7d)} · '
-                        '30d: ${deltaText(stats?.change30d)}',
-              style: theme.textTheme.titleSmall,
-            ),
-            if (stats?.minValue != null && stats?.maxValue != null) ...[
+            if (pts.isEmpty)
+              Text('No weight entries in the last $rangeDays days')
+            else ...[
+              _Figure(
+                value: '${pts.last.value.toStringAsFixed(2)} kg',
+                label: changes.isEmpty ? 'Latest' : changes.join(' · '),
+              ),
               const SizedBox(height: 4),
               Text(
-                'Min: ${stats!.minValue!.toStringAsFixed(2)} kg · '
-                'Max: ${stats!.maxValue!.toStringAsFixed(2)} kg',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+                'Lowest ${stats!.minValue!.toStringAsFixed(2)} kg · '
+                'highest ${stats!.maxValue!.toStringAsFixed(2)} kg',
+                style: muted,
               ),
             ],
-            const SizedBox(height: 8),
+            const SizedBox(height: 16),
             SegmentedButton<int>(
               segments: const [
-                ButtonSegment(value: 30, label: Text('30d')),
-                ButtonSegment(value: 90, label: Text('90d')),
-                ButtonSegment(value: 365, label: Text('365d')),
+                ButtonSegment(value: 30, label: Text('30 days')),
+                ButtonSegment(value: 90, label: Text('90 days')),
+                ButtonSegment(value: 365, label: Text('1 year')),
               ],
               selected: {rangeDays},
               onSelectionChanged: (s) => onRangeChanged(s.first),
@@ -507,23 +682,32 @@ class _ReminderSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final onTime = stats.onTimeRate == null
-        ? '–'
-        : '${(stats.onTimeRate! * 100).round()}%';
-    final delay = stats.medianDelayDays == null
-        ? '–'
-        : '${stats.medianDelayDays!.toStringAsFixed(1)}d';
+    final figures = [
+      if (stats.onTimeRate case final rate?)
+        ('${(rate * 100).round()}%', 'Done on time'),
+      ('${stats.overdueNow}', 'Overdue now'),
+      if (stats.medianDelayDays case final delay?)
+        (_days(delay), 'Usual delay when late'),
+    ];
 
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'On-time: $onTime · Overdue: ${stats.overdueNow} · Median delay: $delay',
-              style: theme.textTheme.titleSmall,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (value, label) in figures)
+                  Expanded(
+                    child: _Figure(value: value, label: label),
+                  ),
+              ],
             ),
+            const SizedBox(height: 20),
+            Text('Finished each week', style: theme.textTheme.titleSmall),
             const SizedBox(height: 12),
             SizedBox(
               height: 150,

@@ -54,6 +54,7 @@ List<Override> _overrides(DateTime now) {
   ];
 
   return [
+    claudeUsageProvider.overrideWith((_) => Stream.value(null)),
     clockProvider.overrideWithValue(() => now),
     activeHabitsProvider.overrideWith((_) => Stream.value(habits)),
     habitEntriesProvider.overrideWith((_) => Stream.value(entries)),
@@ -81,6 +82,11 @@ void main() {
       _wrap(const Scaffold(body: StatsScreen()), _overrides(jan1)),
     );
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Year 2026'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Year 2026'), findsOneWidget);
 
     await tester.pumpWidget(

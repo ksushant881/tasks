@@ -63,9 +63,7 @@ void main() {
     expect(find.text('Bedtime 22:30, reminder 22:00'), findsOneWidget);
   });
 
-  testWidgets('StatsScreen shows Wake-up card when wake feature is active', (
-    tester,
-  ) async {
+  testWidgets('Stats opens a habit on tap with its streaks', (tester) async {
     final now = DateTime(2026, 12, 24, 8, 0);
     const habits = [
       Habit(
@@ -90,21 +88,6 @@ void main() {
         updatedAt: 1,
       ),
     ];
-    const cfg = SettingsState(
-      serverUrl: '',
-      hasToken: false,
-      defaultReminderTime: '09:00',
-      eveningNudgeEnabled: true,
-      eveningNudgeTime: '21:30',
-      morningWeightNudgeEnabled: true,
-      morningWeightNudgeTime: '08:00',
-      wakeEnabled: true,
-      wakeHabitId: 'wake-up',
-      wakeGoalTime: '06:30',
-      wakeGraceMinutes: 15,
-      wakeSleepMinutes: 480,
-    );
-
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -117,7 +100,7 @@ void main() {
           liveJournalEntriesProvider.overrideWith(
             (_) => Stream.value(const <JournalEntry>[]),
           ),
-          settingsStateProvider.overrideWith((_) async => cfg),
+          claudeUsageProvider.overrideWith((_) => Stream.value(null)),
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -127,11 +110,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Wake-up'), findsOneWidget);
-    expect(
-      find.text('Streak: 2d (best 2d) · 30d: 100% · Most missed: —'),
-      findsOneWidget,
-    );
+    expect(find.text('100%'), findsOneWidget);
+    expect(find.text('Best streak'), findsNothing);
+    await tester.tap(find.text('Wake up'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 days'), findsNWidgets(2)); // now and best
+    expect(find.text('Best streak'), findsOneWidget);
   });
 
   testWidgets('gradual goal: switching on in December plans the next year', (

@@ -185,6 +185,7 @@ func syncWithDeps(cfgDir string, dryRun bool, now time.Time, post postSyncFunc, 
 					fmt.Fprintf(errOut, "claude usage: %v\n", err)
 				} else {
 					req.Habits = append(req.Habits, usage)
+					req.HabitEntries = append(req.HabitEntries, claudeWeekEntries(usage, now)...)
 				}
 			} else if !errors.Is(err, exec.ErrNotFound) {
 				fmt.Fprintf(errOut, "claude usage: %v\n", err)

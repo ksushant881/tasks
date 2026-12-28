@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/ksushant881/tasks/internal/syncmodel"
 )
 
 func TestClaudeUsageHabit(t *testing.T) {
@@ -21,6 +23,24 @@ func TestClaudeUsageHabit(t *testing.T) {
 	}
 	if h.ID != "claude-usage" || h.Active || h.UpdatedAt != now.UnixMilli() {
 		t.Errorf("habit = %+v", h)
+	}
+
+	ist := now.In(time.FixedZone("IST", 19800))
+	for name, want := range map[string]string{
+		"30 0 31 1798871400": "2027-01-02 31",
+		"30 0 31 1798828140": "2027-01-02 31", // 23:59 local, a minute early
+		"30 0 0 0":           "",
+	} {
+		got := ""
+		for _, e := range claudeWeekEntries(syncmodel.Habit{Name: name}, ist) {
+			got = e.Date + " " + e.Value
+			if err := (&syncmodel.SyncRequest{Device: "vault", HabitEntries: []syncmodel.HabitEntry{e}}).Validate(); err != nil {
+				t.Error(err)
+			}
+		}
+		if got != want {
+			t.Errorf("week entry of %q = %q, want %q", name, got, want)
+		}
 	}
 
 	unused := "Current session: 0% used\nCurrent week (all models): 5% used · resets Dec 30, 9pm (UTC)\n"
