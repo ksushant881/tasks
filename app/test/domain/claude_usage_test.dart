@@ -41,6 +41,57 @@ void main() {
     expect(u.resets(at), startsWith('5 h was reset 22:30'));
   });
 
+  test('pace: too slow, on track, too fast, too early', () {
+    // 5 h window 17:30-22:30, week from Sat 26 Dec 12:30.
+    ClaudeUsage at(DateTime checked, int session, int week) => ClaudeUsage(
+      session: ClaudeLimit(
+        session,
+        DateTime(2026, 12, 28, 22, 30),
+        const Duration(hours: 5),
+      ),
+      week: ClaudeLimit(
+        week,
+        DateTime(2027, 1, 2, 12, 30),
+        const Duration(days: 7),
+      ),
+      checkedAt: checked,
+    );
+    final half = DateTime(2026, 12, 28, 20);
+    final slow = at(half, 30, 10);
+    expect(
+      slow.paceText(slow.session, half),
+      'Too slow: about 40% may go unused. Use 28% an hour to finish it.',
+    );
+    expect(
+      slow.paceText(slow.week, half),
+      'Too slow: about 70% may go unused. Use 19% a day to finish it.',
+    );
+    // The projection uses the time of the check, not a later look.
+    final later = DateTime(2026, 12, 28, 21, 45);
+    expect(
+      slow.paceText(slow.session, later),
+      'Too slow: about 40% may go unused. '
+      'Use 70% before the reset to finish it.',
+    );
+
+    final mixed = at(half, 48, 60);
+    expect(
+      mixed.shortPaces(half),
+      '5 h on track · week runs out ~Wed 30 Dec 09:00',
+    );
+    expect(mixed.paceText(mixed.session, half), 'On track to use it all.');
+    final out = at(half, 100, 33);
+    expect(out.paceText(out.session, half), 'Fast: used up.');
+
+    final early = DateTime(2026, 12, 28, 17, 50);
+    final fresh = at(early, 1, 31);
+    expect(fresh.paceText(fresh.session, early), isNull);
+    expect(fresh.shortPaces(early), startsWith('5 h resets 22:30'));
+    final reset = DateTime(2026, 12, 28, 22, 30);
+    expect(slow.pace(slow.session, reset), isNull);
+    expect(slow.details(reset), isNot(contains('5 h: ')));
+  });
+
   test('the holiday line ends with the offer', () {
     final u = parse(name)!;
     final end = ClaudeUsage.doubledUntil.toLocal();

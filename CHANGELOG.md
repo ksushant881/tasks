@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Claude plan limits: what is left of the 5-hour and weekly limit and when each resets, on `Today` and (Android) in a silent notification that stays. `tasks-vault` reads them with `claude -p "/usage"` on every sync when Claude Code is installed.
+- Claude plan limits: what is left of the 5-hour and weekly limit and when each resets, on `Today` and (Android) in a silent notification that stays, with a pace: how much may go unused, or when it runs out. `tasks-vault` reads them with `claude -p "/usage"` on every sync when Claude Code is installed.
 - Google Sheet sync (`sheets/Code.gs`, an Apps Script): columns become habits in the app, ticks from the app fill the rows. Setup guide in `docs/google-sheet.md`.
 - Several people can use one server: each token belongs to a user and a role (`phone`, `vault`, `sheet`), and every query is limited to that user (migration `004_users.sql`). Tokens named `phone` and `vault` keep working. Back up the database before the upgrade; see the runbook.
 - `Voice notes` switch in Settings: off hides the record buttons in the app and on the widget.

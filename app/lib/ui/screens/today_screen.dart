@@ -358,9 +358,8 @@ class _ClaudeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final muted = text.bodySmall?.copyWith(
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    );
+    final scheme = Theme.of(context).colorScheme;
+    final muted = text.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -374,19 +373,66 @@ class _ClaudeCard extends StatelessWidget {
               Text('$name: ${limit.leftAt(now)}% left', style: text.titleSmall),
               const SizedBox(height: 6),
               ExcludeSemantics(
-                child: LinearProgressIndicator(
-                  value: limit.leftAt(now) / 100,
-                  minHeight: 8,
-                  borderRadius: BorderRadius.circular(4),
+                child: _LimitBar(
+                  left: limit.leftAt(now) / 100,
+                  timeLeft: limit.isResetBy(now) ? 1 : limit.timeLeftAt(now),
+                  color: switch (usage.pace(limit, now)) {
+                    ClaudePace.slow => scheme.tertiary,
+                    ClaudePace.fast => scheme.error,
+                    _ => scheme.primary,
+                  },
                 ),
               ),
               const SizedBox(height: 4),
+              if (usage.paceText(limit, now) case final pace?)
+                Text(pace, style: text.bodyMedium),
               Text(ClaudeUsage.resetText(limit, now), style: muted),
               const SizedBox(height: 14),
             ],
+            Text('Line on the bar: time left', style: muted),
             Text(usage.footer(now), style: muted),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// What is left of a limit, with a line where the time left is: a bar that
+/// reaches past the line means the limit is used too slowly.
+class _LimitBar extends StatelessWidget {
+  const _LimitBar({
+    required this.left,
+    required this.timeLeft,
+    required this.color,
+  });
+
+  final double left;
+  final double timeLeft;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 16,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          LinearProgressIndicator(
+            value: left,
+            minHeight: 8,
+            color: color,
+            borderRadius: BorderRadius.circular(4),
+          ),
+          Align(
+            alignment: Alignment(timeLeft * 2 - 1, 0),
+            child: Container(
+              width: 3,
+              height: 16,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
+          ),
+        ],
       ),
     );
   }

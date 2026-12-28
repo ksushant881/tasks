@@ -36,8 +36,16 @@ Future<void> _pumpApp(WidgetTester tester, {bool voiceNotes = true}) async {
         claudeUsageProvider.overrideWith(
           (_) => Stream.value(
             ClaudeUsage(
-              session: ClaudeLimit(30, DateTime(2026, 12, 28, 22, 30)),
-              week: ClaudeLimit(31, DateTime(2027, 1, 2, 12, 30)),
+              session: ClaudeLimit(
+                30,
+                DateTime(2026, 12, 28, 22, 30),
+                const Duration(hours: 5),
+              ),
+              week: ClaudeLimit(
+                31,
+                DateTime(2027, 1, 2, 12, 30),
+                const Duration(days: 7),
+              ),
               checkedAt: DateTime(2026, 12, 28, 21, 7),
             ),
           ),

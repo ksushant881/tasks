@@ -495,11 +495,10 @@ class NotificationService {
   Future<void> _showClaudeUsage(List<Habit> habits, DateTime now) async {
     final usage = ClaudeUsage.fromHabits(habits);
     if (usage == null || isIOS) return;
-    final resets = usage.resets(now);
     await _plugin.show(
       claudeUsageNotificationId,
       usage.title(now),
-      resets,
+      usage.shortPaces(now),
       NotificationDetails(
         android: AndroidNotificationDetails(
           claudeChannelId,
@@ -511,9 +510,7 @@ class NotificationService {
           autoCancel: false,
           onlyAlertOnce: true,
           showWhen: false,
-          styleInformation: BigTextStyleInformation(
-            '$resets\n${usage.footer(now)}',
-          ),
+          styleInformation: BigTextStyleInformation(usage.details(now)),
         ),
       ),
     );

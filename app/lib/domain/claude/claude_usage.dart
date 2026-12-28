@@ -1,12 +1,29 @@
 import '../reminders/reminder_groups.dart';
 import '../sync/models.dart';
 
+enum ClaudePace { slow, onTrack, fast }
+
 /// One plan limit: percent used and when it resets (null when unused).
 class ClaudeLimit {
-  const ClaudeLimit(this.used, this.resetsAt);
+  const ClaudeLimit(this.used, this.resetsAt, this.window);
 
   final int used;
   final DateTime? resetsAt;
+
+  /// Time from one reset to the next.
+  final Duration window;
+
+  /// Part of the window still to come at [t], 0 to 1.
+  double timeLeftAt(DateTime t) => resetsAt == null
+      ? 1
+      : (resetsAt!.difference(t).inSeconds / window.inSeconds).clamp(0, 1);
+
+  /// Percent used at the reset if use goes on as until [checkedAt]; null in
+  /// the first tenth of the window, when it is too early to tell.
+  double? projectedUse(DateTime checkedAt) {
+    final passed = 1 - timeLeftAt(checkedAt);
+    return passed < 0.1 ? null : used / passed;
+  }
 
   /// Percent left at [now]. After the reset the last known use is gone.
   int leftAt(DateTime now) => isResetBy(now) ? 100 : (100 - used).clamp(0, 100);
@@ -32,13 +49,14 @@ class ClaudeUsage {
     final habit = habits.where((h) => h.id == habitId).firstOrNull;
     final n = [...?habit?.name.split(' ').map(int.tryParse)].nonNulls.toList();
     if (habit == null || n.length != 4) return null;
-    ClaudeLimit limit(int used, int reset) => ClaudeLimit(
+    ClaudeLimit limit(int used, int reset, Duration window) => ClaudeLimit(
       used,
       reset == 0 ? null : DateTime.fromMillisecondsSinceEpoch(reset * 1000),
+      window,
     );
     return ClaudeUsage(
-      session: limit(n[0], n[1]),
-      week: limit(n[2], n[3]),
+      session: limit(n[0], n[1], const Duration(hours: 5)),
+      week: limit(n[2], n[3], const Duration(days: 7)),
       checkedAt: DateTime.fromMillisecondsSinceEpoch(habit.updatedAt),
     );
   }
@@ -54,6 +72,67 @@ class ClaudeUsage {
 
   String resets(DateTime now) =>
       '5 h ${resetText(session, now)} · week ${resetText(week, now)}';
+
+  /// Null when it is too early to tell or the limit was reset since.
+  ClaudePace? pace(ClaudeLimit limit, DateTime now) {
+    final projected = limit.projectedUse(checkedAt);
+    if (projected == null || limit.isResetBy(now)) return null;
+    if (projected < 90) return ClaudePace.slow;
+    return projected > 105 ? ClaudePace.fast : ClaudePace.onTrack;
+  }
+
+  /// A few words for the closed notification.
+  String shortPace(ClaudeLimit limit, DateTime now) =>
+      switch (pace(limit, now)) {
+        ClaudePace.slow => '~${_leftOver(limit)}% may go unused',
+        ClaudePace.onTrack => 'on track',
+        ClaudePace.fast => _runsOut(limit, now),
+        null => resetText(limit, now),
+      };
+
+  /// What the pace means and what would use the limit up.
+  String? paceText(ClaudeLimit limit, DateTime now) {
+    switch (pace(limit, now)) {
+      case ClaudePace.slow:
+        final left = limit.resetsAt!.difference(now);
+        final perDay = left > const Duration(days: 1);
+        final units = left.inMinutes / (perDay ? 24 * 60 : 60);
+        final todo = units < 1
+            ? 'Use ${limit.leftAt(now)}% before the reset'
+            : 'Use ${(limit.leftAt(now) / units).round()}% '
+                  '${perDay ? 'a day' : 'an hour'}';
+        return 'Too slow: about ${_leftOver(limit)}% may go unused. '
+            '$todo to finish it.';
+      case ClaudePace.onTrack:
+        return 'On track to use it all.';
+      case ClaudePace.fast:
+        final text = _runsOut(limit, now);
+        return 'Fast: ${text == 'used up' ? text : '$text at this pace'}.';
+      case null:
+        return null;
+    }
+  }
+
+  int _leftOver(ClaudeLimit limit) =>
+      (100 - limit.projectedUse(checkedAt)!).round();
+
+  String _runsOut(ClaudeLimit limit, DateTime now) {
+    if (limit.used >= 100) return 'used up';
+    final start = limit.resetsAt!.subtract(limit.window);
+    final perPercent = checkedAt.difference(start) ~/ limit.used;
+    return 'runs out ~${_when(start.add(perPercent * 100), now)}';
+  }
+
+  String shortPaces(DateTime now) =>
+      '5 h ${shortPace(session, now)} · week ${shortPace(week, now)}';
+
+  /// Everything, for the opened notification.
+  String details(DateTime now) => [
+    for (final (name, limit) in [('5 h', session), ('Week', week)])
+      if (paceText(limit, now) case final text?) '$name: $text',
+    resets(now),
+    footer(now),
+  ].join('\n');
 
   static String resetText(ClaudeLimit limit, DateTime now) {
     final at = limit.resetsAt;
