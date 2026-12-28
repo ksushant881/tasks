@@ -89,7 +89,7 @@ void main() {
   });
 
   testWidgets('Today shows the Claude limits', (tester) async {
-    await _pumpApp(tester);
+    await _pumpApp(tester, clock: () => DateTime(2026, 12, 28, 21, 7));
     expect(find.text('5 hours: 70% left'), findsOneWidget);
     expect(find.text('Week: 69% left'), findsOneWidget);
     expect(find.textContaining('checked'), findsNothing);
