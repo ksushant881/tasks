@@ -133,6 +133,36 @@ void main() {
     expect(ClaudeUsage.fromHabits(const []), isNull);
   });
 
+  test('the widget gets what is left, the reset and the pace', () {
+    final json = parse(name)!.widgetJson(checked);
+    expect(json['limits'], [
+      {
+        'name': '5 hours',
+        'left': 70,
+        'pace': 'slow',
+        'reset': 'resets 22:30',
+        'hint': '~59% may go unused',
+      },
+      {
+        'name': 'Week',
+        'left': 69,
+        'pace': isNotNull,
+        'reset': 'resets Sat 2 Jan 12:30',
+        'hint': isNotEmpty,
+      },
+    ]);
+    expect(json['footer'], endsWith('checked 21:07'));
+
+    final later = parse(name)!.widgetJson(DateTime(2026, 12, 28, 23));
+    expect((later['limits'] as List).first, {
+      'name': '5 hours',
+      'left': 100,
+      'pace': null,
+      'reset': 'was reset 22:30',
+      'hint': null,
+    });
+  });
+
   test('finished weeks: newest first, without the running one', () {
     HabitEntry week(String date, String used) => HabitEntry(
       date: date,

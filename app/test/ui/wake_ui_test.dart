@@ -45,6 +45,7 @@ void main() {
         overrides: [
           activeHabitsProvider.overrideWith((_) => Stream.value(habits)),
           settingsStateProvider.overrideWith((_) async => cfg),
+          claudeUsageProvider.overrideWith((_) => Stream.value(null)),
         ],
         child: MaterialApp(
           theme: AppTheme.light(),
@@ -139,6 +140,7 @@ void main() {
         overrides: [
           clockProvider.overrideWithValue(() => DateTime(2026, 12, 25, 10)),
           databaseProvider.overrideWithValue(db),
+          claudeUsageProvider.overrideWith((_) => Stream.value(null)),
           activeHabitsProvider.overrideWith(
             (_) => Stream.value(const [
               Habit(

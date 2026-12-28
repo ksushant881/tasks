@@ -146,6 +146,21 @@ class ClaudeUsage {
     footer(now),
   ].join('\n');
 
+  /// Everything the Android widget shows, ready to draw.
+  Map<String, dynamic> widgetJson(DateTime now) => {
+    'limits': [
+      for (final (name, limit) in [('5 hours', session), ('Week', week)])
+        {
+          'name': name,
+          'left': limit.leftAt(now),
+          'pace': pace(limit, now)?.name,
+          'reset': resetText(limit, now),
+          'hint': pace(limit, now) == null ? null : shortPace(limit, now),
+        },
+    ],
+    'footer': footer(now),
+  };
+
   static String resetText(ClaudeLimit limit, DateTime now) {
     final at = limit.resetsAt;
     if (at == null) return 'not started';

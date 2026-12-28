@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Android widget `Claude limits`: what is left of the 5-hour and weekly limit with bars and reset times; larger sizes add the pace and when it was checked. Add it from the launcher's widget list or in Settings.
 - `Stats` shows how much of the weekly Claude limit gets used: the average of the last 8 finished weeks, each week as a bar, and the running week. `tasks-vault` keeps the percent used of every week from now on.
 
 ### Changed

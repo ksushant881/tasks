@@ -290,6 +290,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   showAppSnackBar(context, 'Widget pin requested');
                 },
               ),
+            if (!isIOS && ref.watch(claudeUsageProvider).valueOrNull != null)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Add Claude widget to home screen'),
+                subtitle: const Text('What is left of both limits'),
+                trailing: const Icon(Icons.widgets_outlined),
+                onTap: () async {
+                  await WidgetBridge.requestPinWidget(
+                    qualifiedAndroidClaudeWidgetName,
+                  );
+                  if (!context.mounted) return;
+                  showAppSnackBar(context, 'Widget pin requested');
+                },
+              ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Open-source licences'),

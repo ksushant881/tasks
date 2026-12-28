@@ -4,6 +4,7 @@ import 'package:home_widget/home_widget.dart';
 
 import '../../core/clock.dart';
 import '../../core/platform.dart';
+import '../../domain/claude/claude_usage.dart';
 import '../../domain/dateparse/date_parser.dart';
 import '../../domain/habits/default_ticks.dart';
 import '../../domain/reminders/reminder_groups.dart';
@@ -21,6 +22,9 @@ const String widgetTimelineKey = 'tasks_timeline';
 const String iosWidgetKind = 'TasksWidget';
 const String qualifiedAndroidWidgetName =
     'dev.selfhostit.tasks.widget.TasksWidgetReceiver';
+const String claudeSnapshotKey = 'claude_snapshot';
+const String qualifiedAndroidClaudeWidgetName =
+    'dev.selfhostit.tasks.widget.ClaudeWidgetReceiver';
 
 final RegExp _weightValueRegex = RegExp(
   r'^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,2})?$',
@@ -230,15 +234,23 @@ class WidgetBridge {
       widgetSnapshotKey,
       jsonEncode(snapshotAt(now()).toJson()),
     );
-    await HomeWidget.updateWidget(
-      qualifiedAndroidName: qualifiedAndroidWidgetName,
+    final claude = ClaudeUsage.fromHabits(habits);
+    await HomeWidget.saveWidgetData<String>(
+      claudeSnapshotKey,
+      claude == null ? null : jsonEncode(claude.widgetJson(now())),
     );
+    for (final name in [
+      qualifiedAndroidWidgetName,
+      qualifiedAndroidClaudeWidgetName,
+    ]) {
+      await HomeWidget.updateWidget(qualifiedAndroidName: name);
+    }
   }
 
-  static Future<void> requestPinWidget() async {
+  static Future<void> requestPinWidget([
+    String name = qualifiedAndroidWidgetName,
+  ]) async {
     if (isIOS) return;
-    await HomeWidget.requestPinWidget(
-      qualifiedAndroidName: qualifiedAndroidWidgetName,
-    );
+    await HomeWidget.requestPinWidget(qualifiedAndroidName: name);
   }
 }
