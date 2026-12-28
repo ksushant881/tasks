@@ -17,7 +17,36 @@ abstract final class AppRadii {
   static const double sheet = 28;
 }
 
-/// Tasks' own palette: blue-black neutrals with one clear blue, in light and dark.
+/// Part of the day; the colours follow the sky.
+enum DayPart {
+  morning(5, 32),
+  day(11, null),
+  evening(17, 340),
+  night(20, 258);
+
+  const DayPart(this.startHour, this.hue);
+
+  final int startHour;
+
+  /// Hue of the neutrals; null keeps the blue ones.
+  final double? hue;
+
+  static DayPart at(DateTime now) =>
+      values.lastWhere((p) => now.hour >= p.startHour, orElse: () => night);
+
+  /// When the part after the one at [now] starts.
+  static DateTime nextChange(DateTime now) {
+    for (final p in values) {
+      if (now.hour < p.startHour) {
+        return DateTime(now.year, now.month, now.day, p.startHour);
+      }
+    }
+    return DateTime(now.year, now.month, now.day + 1, morning.startHour);
+  }
+}
+
+/// Tasks' own palette in light and dark: near-neutral surfaces with one accent,
+/// blue by day, gold in the morning, orange in the evening, violet at night.
 class AppTheme {
   static const Color brandBlue = Color(0xFF1D5FBF);
 
@@ -96,10 +125,88 @@ class AppTheme {
       );
 
   /// Builds the light theme.
-  static ThemeData light() => _buildTheme(lightScheme);
+  static ThemeData light([DayPart part = DayPart.day]) =>
+      _buildTheme(_schemeFor(part, lightScheme));
 
   /// Builds the dark theme.
-  static ThemeData dark() => _buildTheme(darkScheme);
+  static ThemeData dark([DayPart part = DayPart.day]) =>
+      _buildTheme(_schemeFor(part, darkScheme));
+
+  /// (part, light): accent, on accent, container, on container.
+  static const _accents = {
+    (DayPart.morning, true): (
+      Color(0xFF7D5700),
+      Color(0xFFFFFFFF),
+      Color(0xFFFBE4AE),
+      Color(0xFF2B1D00),
+    ),
+    (DayPart.morning, false): (
+      Color(0xFFF4C95D),
+      Color(0xFF2E2000),
+      Color(0xFF5F3F14),
+      Color(0xFFFFEBC0),
+    ),
+    (DayPart.evening, true): (
+      Color(0xFFA8431A),
+      Color(0xFFFFFFFF),
+      Color(0xFFFFDCCB),
+      Color(0xFF3A1202),
+    ),
+    (DayPart.evening, false): (
+      Color(0xFFFFA873),
+      Color(0xFF3D1604),
+      Color(0xFF693721),
+      Color(0xFFFFE0D0),
+    ),
+    (DayPart.night, true): (
+      Color(0xFF6046B8),
+      Color(0xFFFFFFFF),
+      Color(0xFFE4DCFB),
+      Color(0xFF1F1147),
+    ),
+    (DayPart.night, false): (
+      Color(0xFFBBA7FF),
+      Color(0xFF22124F),
+      Color(0xFF3F3370),
+      Color(0xFFE9E1FF),
+    ),
+  };
+
+  static ColorScheme _schemeFor(DayPart part, ColorScheme s) {
+    final hue = part.hue;
+    if (hue == null) return s;
+    Color tint(Color c) => HSLColor.fromColor(c).withHue(hue).toColor();
+    final isLight = s.brightness == Brightness.light;
+    final (accent, onAccent, container, onContainer) =
+        _accents[(part, isLight)]!;
+    return s.copyWith(
+      primary: accent,
+      onPrimary: onAccent,
+      primaryContainer: container,
+      onPrimaryContainer: onContainer,
+      // The usual "slow" gold would look like the morning accent.
+      tertiary: part == DayPart.morning
+          ? Color(isLight ? 0xFFB04A12 : 0xFFFF9E66)
+          : null,
+      secondary: tint(s.secondary),
+      onSecondary: tint(s.onSecondary),
+      secondaryContainer: tint(s.secondaryContainer),
+      onSecondaryContainer: tint(s.onSecondaryContainer),
+      surface: tint(s.surface),
+      onSurface: tint(s.onSurface),
+      onSurfaceVariant: tint(s.onSurfaceVariant),
+      surfaceContainerLowest: tint(s.surfaceContainerLowest),
+      surfaceContainerLow: tint(s.surfaceContainerLow),
+      surfaceContainer: tint(s.surfaceContainer),
+      surfaceContainerHigh: tint(s.surfaceContainerHigh),
+      surfaceContainerHighest: tint(s.surfaceContainerHighest),
+      outline: tint(s.outline),
+      outlineVariant: tint(s.outlineVariant),
+      inverseSurface: tint(s.inverseSurface),
+      onInverseSurface: tint(s.onInverseSurface),
+      inversePrimary: _accents[(part, !isLight)]!.$1,
+    );
+  }
 
   /// Fill colour for cards: white on light, a raised step on dark.
   static Color cardColor(ColorScheme s) => s.brightness == Brightness.light

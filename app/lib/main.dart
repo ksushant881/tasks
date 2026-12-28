@@ -16,6 +16,7 @@ import 'data/sync/background_sync.dart';
 import 'data/widget/widget_bridge.dart';
 import 'domain/reminders/reminder_groups.dart';
 import 'domain/sync/models.dart';
+import 'ui/clock_provider.dart';
 import 'ui/home_shell.dart';
 import 'ui/providers.dart';
 import 'ui/screens/quick_add_sheet.dart';
@@ -145,10 +146,12 @@ class TasksApp extends ConsumerStatefulWidget {
 class _TasksAppState extends ConsumerState<TasksApp>
     with WidgetsBindingObserver {
   late final AppLifecycleListener _lifecycle;
+  Timer? _dayPartTimer;
 
   @override
   void initState() {
     super.initState();
+    _scheduleDayPart();
     WidgetsBinding.instance.addObserver(this);
     // A cold start from the Android widget has the link as the first route.
     final launchLink = Uri.tryParse(
@@ -164,9 +167,21 @@ class _TasksAppState extends ConsumerState<TasksApp>
     // while the app was in the background.
     _lifecycle = AppLifecycleListener(
       onResume: () {
+        // The timer stands still while the phone sleeps.
+        setState(_scheduleDayPart);
         ref.read(databaseProvider).refreshAfterExternalWrites();
         unawaited(ref.read(syncServiceProvider).syncNow());
       },
+    );
+  }
+
+  /// Rebuilds with the next colours when the part of the day changes.
+  void _scheduleDayPart() {
+    final now = ref.read(clockProvider)();
+    _dayPartTimer?.cancel();
+    _dayPartTimer = Timer(
+      DayPart.nextChange(now).difference(now),
+      () => setState(_scheduleDayPart),
     );
   }
 
@@ -183,16 +198,18 @@ class _TasksAppState extends ConsumerState<TasksApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _dayPartTimer?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final part = DayPart.at(ref.read(clockProvider)());
     return MaterialApp(
       title: 'Tasks',
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: AppTheme.light(part),
+      darkTheme: AppTheme.dark(part),
       // Not `home`: a widget link as the first route must also open the shell.
       onGenerateRoute: (_) =>
           MaterialPageRoute<void>(builder: (_) => const HomeShell()),
@@ -207,8 +224,8 @@ class _QuickAddOverlayApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: AppTheme.light(DayPart.at(systemNow())),
+      darkTheme: AppTheme.dark(DayPart.at(systemNow())),
       home: const _QuickAddOverlayHost(),
     );
   }
@@ -278,8 +295,8 @@ class _WeightOverlayApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: AppTheme.light(DayPart.at(systemNow())),
+      darkTheme: AppTheme.dark(DayPart.at(systemNow())),
       home: _WeightOverlayHost(
         habitId: habitId,
         habitName: habitName,

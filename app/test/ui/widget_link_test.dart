@@ -8,14 +8,20 @@ import 'package:tasks/data/settings/app_settings.dart';
 import 'package:tasks/domain/claude/claude_usage.dart';
 import 'package:tasks/domain/sync/models.dart';
 import 'package:tasks/main.dart';
+import 'package:tasks/ui/clock_provider.dart';
 import 'package:tasks/ui/home_shell.dart';
 import 'package:tasks/ui/providers.dart';
 import 'package:tasks/ui/screens/quick_add_sheet.dart';
+import 'package:tasks/ui/theme/app_theme.dart';
 import 'package:tasks/ui/widgets/weight_dialog.dart';
 
 const _record = MethodChannel('com.llfbandit.record/messages');
 
-Future<void> _pumpApp(WidgetTester tester, {bool voiceNotes = true}) async {
+Future<void> _pumpApp(
+  WidgetTester tester, {
+  bool voiceNotes = true,
+  DateTime Function()? clock,
+}) async {
   final db = AppDatabase(NativeDatabase.memory());
   addTearDown(db.close);
   await AppSettingsStore(db).setVoiceNotes(voiceNotes);
@@ -30,6 +36,7 @@ Future<void> _pumpApp(WidgetTester tester, {bool voiceNotes = true}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (clock != null) clockProvider.overrideWithValue(clock),
         databaseProvider.overrideWithValue(db),
         activeHabitsProvider.overrideWith((_) => Stream.value([weight])),
         liveRemindersProvider.overrideWith((_) => Stream.value([])),
@@ -89,6 +96,33 @@ void main() {
     await tester.tap(find.text('Claude limits'));
     await tester.pumpAndSettle();
     expect(find.textContaining('checked'), findsOneWidget);
+  });
+
+  testWidgets('the colours follow the time of day', (tester) async {
+    var now = DateTime(2026, 12, 28, 16, 59);
+    await _pumpApp(tester, clock: () => now);
+    Color accent() =>
+        Theme.of(tester.element(find.byType(HomeShell))).colorScheme.primary;
+    Color of(DayPart part) => AppTheme.light(part).colorScheme.primary;
+    expect(accent(), of(DayPart.day));
+
+    now = DateTime(2026, 12, 28, 17);
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(accent(), of(DayPart.evening));
+
+    // Asleep over the next change: caught up when the app is opened again.
+    now = DateTime(2026, 12, 29, 7);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await tester.pumpAndSettle();
+    expect(accent(), of(DayPart.morning));
   });
 
   testWidgets('+ opens quick add, once', (tester) async {

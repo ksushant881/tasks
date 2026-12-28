@@ -99,99 +99,113 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       StatsScreen(),
     ];
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(titles[_index]),
-        actions: [
-          IconButton(
-            tooltip: 'Someday',
-            icon: const Icon(Icons.inbox_outlined),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => Scaffold(
-                    appBar: AppBar(title: const Text('Someday')),
-                    body: const SomedayScreen(),
-                  ),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: 'Done reminders',
-            icon: const Icon(Icons.history),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const DoneScreen()),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: 'Sync now',
-            icon: const Icon(Icons.sync),
-            onPressed: () {
-              ref.read(syncServiceProvider).syncNow(force: true);
-            },
-          ),
-          IconButton(
-            tooltip: 'Settings',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => Scaffold(
-                    appBar: AppBar(title: const Text('Settings')),
-                    body: const SettingsScreen(),
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
+    final scheme = Theme.of(context).colorScheme;
+    // A little of the sky's colour behind the title, fading into the page.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0, 0.35],
+          colors: [scheme.primaryContainer, scheme.surface],
+        ),
       ),
-      body: screens[_index],
-      floatingActionButton: _index < 3
-          ? FloatingActionButton(
-              onPressed: _openQuickAdd,
-              tooltip: 'Add reminder',
-              child: const Icon(Icons.add),
-            )
-          : null,
-      // Five labels share the width; scaled up, "Upcoming" wraps mid-word.
-      bottomNavigationBar: MediaQuery.withClampedTextScaling(
-        maxScaleFactor: 1.0,
-        child: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: (i) => setState(() => _index = i),
-          destinations: [
-            const NavigationDestination(
-              icon: Icon(Icons.today_outlined),
-              selectedIcon: Icon(Icons.today),
-              label: 'Today',
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          title: Text(titles[_index]),
+          actions: [
+            IconButton(
+              tooltip: 'Someday',
+              icon: const Icon(Icons.inbox_outlined),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: const Text('Someday')),
+                      body: const SomedayScreen(),
+                    ),
+                  ),
+                );
+              },
             ),
-            const NavigationDestination(
-              icon: Icon(Icons.calendar_month_outlined),
-              selectedIcon: Icon(Icons.calendar_month),
-              label: 'Upcoming',
+            IconButton(
+              tooltip: 'Done reminders',
+              icon: const Icon(Icons.history),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const DoneScreen()),
+                );
+              },
             ),
-            NavigationDestination(
-              icon: Icon(
-                voice ? Icons.mic_none_outlined : Icons.edit_note_outlined,
-              ),
-              selectedIcon: Icon(voice ? Icons.mic : Icons.edit_note),
-              label: 'Journal',
+            IconButton(
+              tooltip: 'Sync now',
+              icon: const Icon(Icons.sync),
+              onPressed: () {
+                ref.read(syncServiceProvider).syncNow(force: true);
+              },
             ),
-            const NavigationDestination(
-              icon: Icon(Icons.track_changes_outlined),
-              selectedIcon: Icon(Icons.track_changes),
-              label: 'Habits',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.bar_chart_outlined),
-              selectedIcon: Icon(Icons.bar_chart),
-              label: 'Stats',
+            IconButton(
+              tooltip: 'Settings',
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      appBar: AppBar(title: const Text('Settings')),
+                      body: const SettingsScreen(),
+                    ),
+                  ),
+                );
+              },
             ),
           ],
+        ),
+        body: screens[_index],
+        floatingActionButton: _index < 3
+            ? FloatingActionButton(
+                onPressed: _openQuickAdd,
+                tooltip: 'Add reminder',
+                child: const Icon(Icons.add),
+              )
+            : null,
+        // Five labels share the width; scaled up, "Upcoming" wraps mid-word.
+        bottomNavigationBar: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.0,
+          child: NavigationBar(
+            selectedIndex: _index,
+            onDestinationSelected: (i) => setState(() => _index = i),
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.today_outlined),
+                selectedIcon: Icon(Icons.today),
+                label: 'Today',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.calendar_month_outlined),
+                selectedIcon: Icon(Icons.calendar_month),
+                label: 'Upcoming',
+              ),
+              NavigationDestination(
+                icon: Icon(
+                  voice ? Icons.mic_none_outlined : Icons.edit_note_outlined,
+                ),
+                selectedIcon: Icon(voice ? Icons.mic : Icons.edit_note),
+                label: 'Journal',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.track_changes_outlined),
+                selectedIcon: Icon(Icons.track_changes),
+                label: 'Habits',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.bar_chart_outlined),
+                selectedIcon: Icon(Icons.bar_chart),
+                label: 'Stats',
+              ),
+            ],
+          ),
         ),
       ),
     );

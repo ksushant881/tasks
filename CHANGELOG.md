@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The app's colours follow the time of day: gold from 05:00, blue from 11:00, orange from 17:00, violet from 20:00, with a little of that colour behind the title. Light or dark still follows the phone; widgets and icon stay blue.
+
+## [0.4.0] - 2026-12-28
+
 ### Added
 - Claude plan limits: what is left of the 5-hour and weekly limit and when each resets, on `Today` and (Android) in a silent notification that stays, with a pace: how much may go unused, or when it runs out, and one alert in the last day of the week when over 20% may go unused. `tasks-vault` reads them with `claude -p "/usage"` on every sync when Claude Code is installed.
 - Google Sheet sync (`sheets/Code.gs`, an Apps Script): columns become habits in the app, ticks from the app fill the rows. Setup guide in `docs/google-sheet.md`.
