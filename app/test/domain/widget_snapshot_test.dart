@@ -76,6 +76,47 @@ void main() {
     expect(snap.habits[1].displayValue, equals('71.5'));
   });
 
+  test('newest reminders come first, tomorrow stays last', () {
+    final snap = buildWidgetSnapshot(
+      now: now,
+      configured: true,
+      reminders: const [
+        Reminder(
+          id: 'old',
+          title: 'Pay electricity bill',
+          dueDate: '2026-12-10',
+          updatedAt: 100,
+        ),
+        Reminder(
+          id: 'today',
+          title: 'Call bank',
+          dueDate: '2026-12-18',
+          updatedAt: 200,
+        ),
+        Reminder(
+          id: 'late',
+          title: 'Return book',
+          dueDate: '2026-12-17',
+          updatedAt: 300,
+        ),
+        Reminder(id: 'new', title: 'Buy milk', updatedAt: 400),
+        Reminder(
+          id: 'tomorrow',
+          title: 'Weekly review',
+          dueDate: '2026-12-19',
+          updatedAt: 500,
+        ),
+      ],
+      habits: const [],
+      entries: const [],
+    );
+    expect(
+      snap.reminders.map((r) => r.id),
+      equals(['new', 'late', 'today', 'old', 'tomorrow']),
+    );
+    expect(snap.reminders[1].overdue, isTrue);
+  });
+
   test('flags stale sync older than 1 day with singular/plural', () {
     final twoDaysAgo = now
         .subtract(const Duration(days: 2, hours: 1))

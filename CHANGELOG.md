@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Stats` shows how much of the weekly Claude limit gets used: the average of the last 8 finished weeks, each week as a bar, and the running week. `tasks-vault` keeps the percent used of every week from now on.
 
 ### Changed
+- The home-screen widget lists the newest or last edited reminders first instead of the overdue ones; tomorrow's stay at the end.
 - `Stats` is easier to read: one line with a bar per habit (a tap opens streaks and a month calendar with day numbers), big numbers with plain labels for weight and reminders. The separate `Wake-up` card is gone; the wake habit is in the habit list.
 - The app's colours follow the time of day: gold from 05:00, blue from 11:00, orange from 17:00, violet from 20:00, with a little of that colour behind the title. Light or dark still follows the phone; widgets and icon stay blue.
 

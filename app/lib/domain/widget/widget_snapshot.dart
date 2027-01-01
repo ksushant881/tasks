@@ -231,50 +231,27 @@ WidgetSnapshot buildWidgetSnapshot({
       habitsTargetTotal > 0 && habitsDone >= habitsTargetTotal;
 
   final grouped = groupReminders(reminders, now);
-  final widgetReminders = <WidgetReminderItem>[];
-
-  for (final r in grouped.overdue) {
-    widgetReminders.add(
+  WidgetReminderItem item(Reminder r, String badge, {bool overdue = false}) =>
       WidgetReminderItem(
         id: r.id,
         title: r.title,
-        badge: 'Overdue',
-        overdue: true,
-      ),
-    );
-  }
-  for (final r in grouped.today) {
-    widgetReminders.add(
-      WidgetReminderItem(
-        id: r.id,
-        title: r.title,
-        badge: r.remindTime ?? 'Today',
-        overdue: false,
-      ),
-    );
-  }
-  for (final r in grouped.noDate) {
-    widgetReminders.add(
-      WidgetReminderItem(
-        id: r.id,
-        title: r.title,
-        badge: 'No date',
-        overdue: false,
-      ),
-    );
-  }
-  for (final r in grouped.upcoming) {
-    if (r.dueDate == tomorrowStr) {
-      widgetReminders.add(
-        WidgetReminderItem(
-          id: r.id,
-          title: r.title,
-          badge: tomorrowShort,
-          overdue: false,
-        ),
+        badge: badge,
+        overdue: overdue,
       );
-    }
-  }
+  // Newest first, so old overdue reminders do not fill the widget. Reminders
+  // have no creation time, so an edit also moves one to the top.
+  final open = [
+    for (final r in grouped.overdue)
+      (r.updatedAt, item(r, 'Overdue', overdue: true)),
+    for (final r in grouped.today)
+      (r.updatedAt, item(r, r.remindTime ?? 'Today')),
+    for (final r in grouped.noDate) (r.updatedAt, item(r, 'No date')),
+  ]..sort((a, b) => b.$1.compareTo(a.$1));
+  final widgetReminders = [
+    for (final (_, i) in open) i,
+    for (final r in grouped.upcoming)
+      if (r.dueDate == tomorrowStr) item(r, tomorrowShort),
+  ];
 
   final leftCount =
       grouped.overdue.length + grouped.today.length + grouped.noDate.length;
